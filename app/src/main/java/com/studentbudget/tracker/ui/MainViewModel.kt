@@ -1,0 +1,450 @@
+package com.studentbudget.tracker.ui
+
+import android.app.Application
+import android.util.Log
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.studentbudget.tracker.data.ai.BudgetAdvisorService
+import com.studentbudget.tracker.data.ai.ChatStreamEvent
+import com.studentbudget.tracker.data.local.BudgetDatabase
+import com.studentbudget.tracker.data.local.BudgetPreferences
+import com.studentbudget.tracker.data.repository.BudgetRepository
+import com.studentbudget.tracker.domain.AdvisorLogic
+import com.studentbudget.tracker.domain.BudgetLogic
+import com.studentbudget.tracker.domain.SaveFileCodec
+import com.studentbudget.tracker.model.AppState
+import com.studentbudget.tracker.model.BudgetPeriod
+import com.studentbudget.tracker.model.ChatMessage
+import com.studentbudget.tracker.model.ChatRole
+import com.studentbudget.tracker.model.Expense
+import com.studentbudget.tracker.model.ExpenseCategory
+import com.studentbudget.tracker.model.NeedWant
+import com.studentbudget.tracker.model.QuickTipsResult
+import com.studentbudget.tracker.model.ThemeName
+import com.studentbudget.tracker.model.TrackingMode
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.util.UUID
+
+sealed interface AdvisorChatUiState {
+    data object Idle : AdvisorChatUiState
+    data object Loading : AdvisorChatUiState
+    data class Streaming(val partialText: String) : AdvisorChatUiState
+    data class Error(val message: String) : AdvisorChatUiState
+}
+
+sealed interface QuickTipsUiState {
+    data object Idle : QuickTipsUiState
+    data object Loading : QuickTipsUiState
+    data class Success(val result: QuickTipsResult) : QuickTipsUiState
+    data class Error(val message: String) : QuickTipsUiState
+}
+
+enum class SavingsToastVariant {
+    XP,
+    LEVEL_UP,
+    WITHDRAW,
+    LEVEL_DOWN
+}
+
+data class SavingsToast(
+    val message: String,
+    val variant: SavingsToastVariant
+)
+
+enum class AdminLockVariant {
+    LOCKED,
+    UNLOCKED,
+    ERROR
+}
+
+data class AdminLockStatus(
+    val text: String = "Status: Locked",
+    val variant: AdminLockVariant = AdminLockVariant.LOCKED
+)
+
+class MainViewModel(application: Application) : AndroidViewModel(application) {
+    companion object {
+        private const val TAG = "MainViewModel"
+        private const val ADMIN_PASSWORD = "Admin_Tools"
+    }
+
+    private val database = BudgetDatabase.getInstance(application)
+    private val prefs = BudgetPreferences(application)
+    private val repository = BudgetRepository(database.budgetDao(), prefs)
+    private val advisorService = BudgetAdvisorService()
+
+    val appState: StateFlow<AppState> = repository.appStateFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = AppState()
+    )
+
+    val chatMessages: StateFlow<List<ChatMessage>> = repository.chatMessagesFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
+    )
+
+    private val _advisorChatState = MutableStateFlow<AdvisorChatUiState>(AdvisorChatUiState.Idle)
+    val advisorChatState: StateFlow<AdvisorChatUiState> = _advisorChatState.asStateFlow()
+
+    private val _quickTipsState = MutableStateFlow<QuickTipsUiState>(QuickTipsUiState.Idle)
+    val quickTipsState: StateFlow<QuickTipsUiState> = _quickTipsState.asStateFlow()
+
+    private val _useWebSearch = MutableStateFlow(true)
+    val useWebSearch: StateFlow<Boolean> = _useWebSearch.asStateFlow()
+
+    private val _savingsToast = MutableStateFlow<SavingsToast?>(null)
+    val savingsToast: StateFlow<SavingsToast?> = _savingsToast.asStateFlow()
+
+    private val _levelFlash = MutableStateFlow(false)
+    val levelFlash: StateFlow<Boolean> = _levelFlash.asStateFlow()
+
+    private val _adminUnlocked = MutableStateFlow(false)
+    val adminUnlocked: StateFlow<Boolean> = _adminUnlocked.asStateFlow()
+
+    private val _adminLockStatus = MutableStateFlow(AdminLockStatus())
+    val adminLockStatus: StateFlow<AdminLockStatus> = _adminLockStatus.asStateFlow()
+
+    private val _adminShakeTrigger = MutableStateFlow(0)
+    val adminShakeTrigger: StateFlow<Int> = _adminShakeTrigger.asStateFlow()
+
+    // Expenses
+    fun addExpense(
+        description: String,
+        amount: Double,
+        category: ExpenseCategory,
+        needWant: NeedWant
+    ) {
+        viewModelScope.launch {
+            repository.addExpense(description, amount, category, needWant)
+        }
+    }
+
+    fun updateExpense(
+        existing: Expense,
+        description: String,
+        amount: Double,
+        category: ExpenseCategory,
+        needWant: NeedWant
+    ) {
+        viewModelScope.launch {
+            val idx = appState.value.expenses.indexOfFirst { it.id == existing.id }
+            val orderHint = if (idx >= 0) idx.toLong() else System.currentTimeMillis()
+            repository.updateExpense(existing, description, amount, category, needWant, orderHint)
+        }
+    }
+
+    fun removeExpense(id: String) {
+        viewModelScope.launch {
+            repository.removeExpense(id)
+        }
+    }
+
+    fun clearExpenses() {
+        viewModelScope.launch {
+            repository.clearExpenses()
+        }
+    }
+
+    // Budget
+    fun setBudgetConfig(
+        amount: Double,
+        period: BudgetPeriod,
+        needsPercent: Double? = null
+    ) {
+        viewModelScope.launch {
+            repository.setBudgetConfig(amount, period, needsPercent)
+        }
+    }
+
+    fun setTrackingMode(mode: TrackingMode) {
+        viewModelScope.launch {
+            repository.setTrackingMode(mode)
+        }
+    }
+
+    // Savings & Gamification
+    fun setSavingsGoal(goal: Double) {
+        viewModelScope.launch {
+            repository.setSavingsGoal(goal)
+        }
+    }
+
+    fun depositSavings(amount: Double) {
+        viewModelScope.launch {
+            val result = repository.depositSavings(appState.value, amount)
+            if (result.leveledUp) {
+                triggerLevelFlash()
+                showSavingsToast(
+                    SavingsToast(
+                        message = "⬆ LEVEL UP! Now Level ${result.newLevel} — ${BudgetLogic.getRankTitle(result.newLevel)}",
+                        variant = SavingsToastVariant.LEVEL_UP
+                    )
+                )
+            } else {
+                showSavingsToast(
+                    SavingsToast(
+                        message = "⚡ +${result.xpEarned} XP earned!",
+                        variant = SavingsToastVariant.XP
+                    )
+                )
+            }
+        }
+    }
+
+    fun withdrawSavings(amount: Double) {
+        viewModelScope.launch {
+            val result = repository.withdrawSavings(appState.value, amount)
+            if (result.leveledDown) {
+                showSavingsToast(
+                    SavingsToast(
+                        message = "⬇ LEVEL DOWN! Back to Level ${result.newLevel} — ${BudgetLogic.getRankTitle(result.newLevel)}",
+                        variant = SavingsToastVariant.LEVEL_DOWN
+                    )
+                )
+            } else {
+                showSavingsToast(
+                    SavingsToast(
+                        message = "📤 Withdrawal recorded. XP deducted.",
+                        variant = SavingsToastVariant.WITHDRAW
+                    )
+                )
+            }
+        }
+    }
+
+    private fun triggerLevelFlash() {
+        viewModelScope.launch {
+            _levelFlash.value = true
+            delay(950)
+            _levelFlash.value = false
+        }
+    }
+
+    private fun showSavingsToast(toast: SavingsToast) {
+        viewModelScope.launch {
+            _savingsToast.value = toast
+            delay(2500)
+            if (_savingsToast.value == toast) {
+                _savingsToast.value = null
+            }
+        }
+    }
+
+    fun addSavingsGoal(name: String, targetAmount: Double) {
+        viewModelScope.launch {
+            repository.addSavingsGoal(name, targetAmount)
+        }
+    }
+
+    fun removeSavingsGoal(id: String) {
+        viewModelScope.launch {
+            repository.removeSavingsGoal(id)
+        }
+    }
+
+    fun claimSavingsGoal(id: String) {
+        viewModelScope.launch {
+            repository.claimSavingsGoal(appState.value, id)
+        }
+    }
+
+    // Settings, Themes, Backup & Admin
+    fun applyTheme(theme: ThemeName) {
+        viewModelScope.launch {
+            repository.setTheme(theme)
+        }
+    }
+
+    fun serializeSaveFile(): String = SaveFileCodec.serialize(appState.value)
+
+    fun importSaveFile(content: String): AppState {
+        val restored = SaveFileCodec.parse(content)
+        viewModelScope.launch {
+            repository.importState(restored)
+        }
+        return restored
+    }
+
+    fun unlockAdmin(password: String) {
+        if (password == ADMIN_PASSWORD) {
+            _adminUnlocked.value = true
+            _adminLockStatus.value = AdminLockStatus(
+                text = "Status: Unlocked",
+                variant = AdminLockVariant.UNLOCKED
+            )
+        } else {
+            _adminLockStatus.value = AdminLockStatus(
+                text = "Status: Wrong password.",
+                variant = AdminLockVariant.ERROR
+            )
+            _adminShakeTrigger.value++
+        }
+    }
+
+    fun lockAdmin() {
+        _adminUnlocked.value = false
+        _adminLockStatus.value = AdminLockStatus(
+            text = "Status: Locked",
+            variant = AdminLockVariant.LOCKED
+        )
+    }
+
+    fun resetSavings() {
+        viewModelScope.launch { repository.resetSavings() }
+    }
+
+    fun resetXP() {
+        viewModelScope.launch { repository.resetXP() }
+    }
+
+    fun resetSavingsAndXP() {
+        viewModelScope.launch { repository.resetSavingsAndXP() }
+    }
+
+    fun fullReset() {
+        viewModelScope.launch { repository.fullReset() }
+    }
+
+    // AI Budget Advisor
+    fun toggleWebSearch() {
+        _useWebSearch.value = !_useWebSearch.value
+    }
+
+    fun dismissAdvisorError() {
+        if (_advisorChatState.value is AdvisorChatUiState.Error) {
+            _advisorChatState.value = AdvisorChatUiState.Idle
+        }
+        if (_quickTipsState.value is QuickTipsUiState.Error) {
+            _quickTipsState.value = QuickTipsUiState.Idle
+        }
+    }
+
+    fun dismissQuickTips() {
+        _quickTipsState.value = QuickTipsUiState.Idle
+    }
+
+    fun fetchQuickTips() {
+        if (_quickTipsState.value is QuickTipsUiState.Loading) return
+        viewModelScope.launch {
+            _quickTipsState.value = QuickTipsUiState.Loading
+            try {
+                val summaryContext = AdvisorLogic.buildBudgetContextSummary(appState.value)
+                val result = advisorService.fetchQuickTips(summaryContext)
+                _quickTipsState.value = QuickTipsUiState.Success(result)
+            } catch (e: TimeoutCancellationException) {
+                Log.e(TAG, "Quick tips timed out", e)
+                _quickTipsState.value = QuickTipsUiState.Error(
+                    "Quick check-in timed out after 60 seconds. Please try again."
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Quick tips failed", e)
+                _quickTipsState.value = QuickTipsUiState.Error(
+                    e.localizedMessage ?: "Could not load quick budget tips."
+                )
+            }
+        }
+    }
+
+    fun sendAdvisorMessage(rawText: String, replaceLastIfUser: Boolean = false) {
+        val trimmed = rawText.trim()
+        if (trimmed.isEmpty()) return
+        if (_advisorChatState.value is AdvisorChatUiState.Loading ||
+            _advisorChatState.value is AdvisorChatUiState.Streaming
+        ) {
+            return
+        }
+
+        val currentMessages = chatMessages.value
+        val baseMessages = if (
+            replaceLastIfUser &&
+            currentMessages.lastOrNull()?.role == ChatRole.USER
+        ) {
+            currentMessages.dropLast(1)
+        } else {
+            currentMessages
+        }
+
+        val lastUserToReplace = if (replaceLastIfUser && currentMessages.lastOrNull()?.role == ChatRole.USER) {
+            currentMessages.last()
+        } else {
+            null
+        }
+
+        val userMessage = ChatMessage(
+            id = "msg-${System.currentTimeMillis()}-${UUID.randomUUID().toString().take(5)}",
+            role = ChatRole.USER,
+            text = trimmed,
+            timestampEpochMs = System.currentTimeMillis()
+        )
+
+        val searchEnabled = _useWebSearch.value
+        val budgetContext = AdvisorLogic.buildBudgetContextSummary(appState.value)
+
+        viewModelScope.launch {
+            if (lastUserToReplace != null) {
+                repository.deleteChatMessage(lastUserToReplace.id)
+            }
+            repository.upsertChatMessage(userMessage)
+
+            _advisorChatState.value = AdvisorChatUiState.Loading
+            try {
+                advisorService.streamChatReply(
+                    priorMessages = baseMessages,
+                    latestUserText = trimmed,
+                    budgetContext = budgetContext,
+                    useSearch = searchEnabled
+                ).collect { event ->
+                    when (event) {
+                        is ChatStreamEvent.Chunk -> {
+                            _advisorChatState.value = AdvisorChatUiState.Streaming(event.accumulatedText)
+                        }
+                        is ChatStreamEvent.Completed -> {
+                            val assistantMessage = ChatMessage(
+                                id = "msg-${System.currentTimeMillis()}-${UUID.randomUUID().toString().take(5)}",
+                                role = ChatRole.ASSISTANT,
+                                text = event.fullText,
+                                timestampEpochMs = System.currentTimeMillis(),
+                                sources = event.sources,
+                                modelUsed = event.modelUsed,
+                                searchUsed = searchEnabled
+                            )
+                            repository.upsertChatMessage(assistantMessage)
+                            _advisorChatState.value = AdvisorChatUiState.Idle
+                        }
+                    }
+                }
+            } catch (e: TimeoutCancellationException) {
+                Log.e(TAG, "Advisor chat timed out", e)
+                _advisorChatState.value = AdvisorChatUiState.Error(
+                    "Request timed out after 60 seconds. Please try again."
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Advisor chat failed", e)
+                _advisorChatState.value = AdvisorChatUiState.Error(
+                    e.localizedMessage ?: "Unable to reach the Budget Advisor right now."
+                )
+            }
+        }
+    }
+
+    fun clearAdvisorChat() {
+        viewModelScope.launch {
+            repository.clearChatHistory()
+            _advisorChatState.value = AdvisorChatUiState.Idle
+        }
+    }
+}

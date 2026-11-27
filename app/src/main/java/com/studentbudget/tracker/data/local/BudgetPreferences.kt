@@ -1,0 +1,97 @@
+package com.studentbudget.tracker.data.local
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.doublePreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.studentbudget.tracker.model.BudgetPeriod
+import com.studentbudget.tracker.model.ThemeName
+import com.studentbudget.tracker.model.TrackingMode
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+private val Context.budgetDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "student_budget_prefs"
+)
+
+data class BudgetPrefsSnapshot(
+    val budgetPeriod: BudgetPeriod = BudgetPeriod.Monthly,
+    val monthlyBudget: Double = 5000.0,
+    val needsPercent: Double = 50.0,
+    val trackingMode: TrackingMode = TrackingMode.Basic,
+    val savingsGoal: Double = 1000.0,
+    val currentSavings: Double = 0.0,
+    val totalXP: Int = 0,
+    val level: Int = 1,
+    val theme: ThemeName = ThemeName.Dark
+)
+
+class BudgetPreferences(private val context: Context) {
+    private object Keys {
+        val BUDGET_PERIOD = stringPreferencesKey("budget_period")
+        val MONTHLY_BUDGET = doublePreferencesKey("monthly_budget")
+        val NEEDS_PERCENT = doublePreferencesKey("needs_percent")
+        val TRACKING_MODE = stringPreferencesKey("tracking_mode")
+        val SAVINGS_GOAL = doublePreferencesKey("savings_goal")
+        val CURRENT_SAVINGS = doublePreferencesKey("current_savings")
+        val TOTAL_XP = intPreferencesKey("total_xp")
+        val LEVEL = intPreferencesKey("level")
+        val THEME = stringPreferencesKey("theme")
+    }
+
+    val prefsFlow: Flow<BudgetPrefsSnapshot> = context.budgetDataStore.data.map { prefs ->
+        BudgetPrefsSnapshot(
+            budgetPeriod = BudgetPeriod.fromStringOrMonthly(
+                prefs[Keys.BUDGET_PERIOD] ?: BudgetPeriod.Monthly.label
+            ),
+            monthlyBudget = prefs[Keys.MONTHLY_BUDGET] ?: 5000.0,
+            needsPercent = (prefs[Keys.NEEDS_PERCENT] ?: 50.0).coerceIn(0.0, 100.0),
+            trackingMode = TrackingMode.fromStringOrBasic(
+                prefs[Keys.TRACKING_MODE] ?: TrackingMode.Basic.label
+            ),
+            savingsGoal = prefs[Keys.SAVINGS_GOAL] ?: 1000.0,
+            currentSavings = prefs[Keys.CURRENT_SAVINGS] ?: 0.0,
+            totalXP = (prefs[Keys.TOTAL_XP] ?: 0).coerceAtLeast(0),
+            level = (prefs[Keys.LEVEL] ?: 1).coerceAtLeast(1),
+            theme = ThemeName.fromStringOrDark(
+                prefs[Keys.THEME] ?: ThemeName.Dark.displayName
+            )
+        )
+    }
+
+    suspend fun update(transform: (BudgetPrefsSnapshot) -> BudgetPrefsSnapshot) {
+        context.budgetDataStore.edit { prefs ->
+            val current = BudgetPrefsSnapshot(
+                budgetPeriod = BudgetPeriod.fromStringOrMonthly(
+                    prefs[Keys.BUDGET_PERIOD] ?: BudgetPeriod.Monthly.label
+                ),
+                monthlyBudget = prefs[Keys.MONTHLY_BUDGET] ?: 5000.0,
+                needsPercent = (prefs[Keys.NEEDS_PERCENT] ?: 50.0).coerceIn(0.0, 100.0),
+                trackingMode = TrackingMode.fromStringOrBasic(
+                    prefs[Keys.TRACKING_MODE] ?: TrackingMode.Basic.label
+                ),
+                savingsGoal = prefs[Keys.SAVINGS_GOAL] ?: 1000.0,
+                currentSavings = prefs[Keys.CURRENT_SAVINGS] ?: 0.0,
+                totalXP = (prefs[Keys.TOTAL_XP] ?: 0).coerceAtLeast(0),
+                level = (prefs[Keys.LEVEL] ?: 1).coerceAtLeast(1),
+                theme = ThemeName.fromStringOrDark(
+                    prefs[Keys.THEME] ?: ThemeName.Dark.displayName
+                )
+            )
+            val next = transform(current)
+            prefs[Keys.BUDGET_PERIOD] = next.budgetPeriod.label
+            prefs[Keys.MONTHLY_BUDGET] = next.monthlyBudget
+            prefs[Keys.NEEDS_PERCENT] = next.needsPercent.coerceIn(0.0, 100.0)
+            prefs[Keys.TRACKING_MODE] = next.trackingMode.label
+            prefs[Keys.SAVINGS_GOAL] = next.savingsGoal
+            prefs[Keys.CURRENT_SAVINGS] = next.currentSavings
+            prefs[Keys.TOTAL_XP] = next.totalXP.coerceAtLeast(0)
+            prefs[Keys.LEVEL] = next.level.coerceAtLeast(1)
+            prefs[Keys.THEME] = next.theme.displayName
+        }
+    }
+}
