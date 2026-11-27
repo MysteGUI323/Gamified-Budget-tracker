@@ -1,7 +1,20 @@
 import React, { useMemo, useState } from 'react';
+import {
+  CartesianGrid,
+  Line,
+  LineChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
 import { CATEGORIES, type Expense } from '../types';
 import { CATEGORY_COLORS, CATEGORY_ICONS } from '../themes';
-import { formatExpenseDate, formatPeso } from '../store';
+import {
+  formatExpenseDate,
+  formatPeso,
+  getDailySpendingLast30Days,
+} from '../store';
 import { ConfirmModal } from './ConfirmModal';
 
 interface HistoryViewProps {
@@ -59,6 +72,16 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
     [expenses]
   );
 
+  const dailySpendingData = useMemo(
+    () => getDailySpendingLast30Days(expenses),
+    [expenses]
+  );
+
+  const last30DaysTotal = useMemo(
+    () => dailySpendingData.reduce((sum, d) => sum + d.total, 0),
+    [dailySpendingData]
+  );
+
   const renderSortIndicator = (key: SortKey) => {
     if (sortKey !== key) return '';
     return sortDir === 'asc' ? ' ↑' : ' ↓';
@@ -80,11 +103,85 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         </button>
       </div>
 
+      {/* Daily Total Spending Line Chart (Last 30 Days) */}
+      <section
+        data-testid="daily-spending-chart"
+        className="rounded-lg border border-[var(--border)] bg-[var(--card)] p-4"
+      >
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-[14px] font-bold text-[var(--accent)]">
+            📈 Daily Spending (Last 30 Days)
+          </h3>
+          <span className="text-xs font-semibold text-[var(--text-secondary)]">
+            30-Day Total: {formatPeso(last30DaysTotal)}
+          </span>
+        </div>
+
+        <div className="h-52 w-full">
+          <ResponsiveContainer width="100%" height="100%">
+            <LineChart
+              data={dailySpendingData}
+              margin={{ top: 8, right: 16, left: 4, bottom: 0 }}
+            >
+              <CartesianGrid
+                stroke="var(--border)"
+                strokeDasharray="3 3"
+                vertical={false}
+              />
+              <XAxis
+                dataKey="label"
+                tick={{ fill: 'var(--text-secondary)', fontSize: 11 }}
+                tickLine={false}
+                axisLine={{ stroke: 'var(--border)' }}
+                interval={4}
+              />
+              <YAxis
+                tick={{ fill: 'var(--text-secondary)', fontSize: 11 }}
+                tickLine={false}
+                axisLine={false}
+                tickFormatter={(val: number) => `₱${val}`}
+                width={56}
+              />
+              <Tooltip
+                contentStyle={{
+                  backgroundColor: 'var(--card)',
+                  borderColor: 'var(--accent)',
+                  borderRadius: '8px',
+                  color: 'var(--text-primary)',
+                  fontSize: '12px',
+                }}
+                labelStyle={{
+                  color: 'var(--text-secondary)',
+                  fontWeight: 600,
+                }}
+                formatter={(value) => [
+                  formatPeso(Number(value ?? 0)),
+                  'Spent',
+                ]}
+              />
+              <Line
+                type="monotone"
+                dataKey="total"
+                stroke="var(--accent)"
+                strokeWidth={2.5}
+                dot={{ r: 2.5, fill: 'var(--accent)', strokeWidth: 0 }}
+                activeDot={{
+                  r: 5,
+                  fill: 'var(--warning)',
+                  stroke: 'var(--card)',
+                  strokeWidth: 2,
+                }}
+              />
+            </LineChart>
+          </ResponsiveContainer>
+        </div>
+      </section>
+
       {/* Split Panel: LEFT Table | RIGHT Category Breakdown */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.45fr_1fr]">
         {/* Expense Table */}
         <div className="flex flex-col gap-2">
-          <div className="min-h-[360px] max-h-[480px] overflow-auto rounded border border-[var(--border)] bg-[var(--card)]">
+          <div className="min-h-[320px] max-h-[420px] overflow-auto rounded border border-[var(--border)] bg-[var(--card)]">
             <table className="w-full border-collapse text-left text-[13px]">
               <thead className="sticky top-0 bg-[var(--accent)] text-slate-950">
                 <tr>
@@ -197,7 +294,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
           <h3 className="text-[15px] font-bold text-[var(--text-primary)]">
             Category Breakdown
           </h3>
-          <div className="flex min-h-[360px] max-h-[480px] flex-col gap-2 overflow-y-auto rounded border border-[var(--border)] bg-[var(--bg)] p-2.5">
+          <div className="flex min-h-[320px] max-h-[420px] flex-col gap-2 overflow-y-auto rounded border border-[var(--border)] bg-[var(--bg)] p-2.5">
             {categoryTotals.length === 0 ? (
               <div className="flex flex-1 items-center justify-center text-sm text-[var(--text-secondary)]">
                 No category data yet.

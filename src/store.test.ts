@@ -12,6 +12,7 @@ import {
   daysElapsed,
   getCurrentLevelXP,
   getDailyAllowance,
+  getDailySpendingLast30Days,
   getPeriodExpenses,
   getPeriodStartISO,
   getProratedBudget,
@@ -163,4 +164,22 @@ test('Desktop v2/v3 .dat save serialization and backward-compatible parsing', ()
   assert.equal(parsedV2.theme, 'Dark AMOLED');
   assert.equal(parsedV2.expenses.length, 1);
   assert.equal(parsedV2.expenses[0].needWant, 'Need');
+});
+
+test('daily spending over last 30 days aggregates by date and excludes older entries', () => {
+  const now = new Date(2026, 10, 26); // 2026-11-26; 29 days prior is 2026-10-28
+  const expenses = [
+    createExpense('Too old', 999, 'Other', 'Want', '2026-10-27'),
+    createExpense('Boundary day', 120, 'Food', 'Need', '2026-10-28'),
+    createExpense('Morning coffee', 80, 'Food', 'Want', '2026-11-26'),
+    createExpense('Dinner', 220.5, 'Food', 'Need', '2026-11-26'),
+  ];
+
+  const series = getDailySpendingLast30Days(expenses, now);
+  assert.equal(series.length, 30);
+  assert.equal(series[0].date, '2026-10-28');
+  assert.equal(series[0].total, 120);
+  assert.equal(series[1].total, 0);
+  assert.equal(series[29].date, '2026-11-26');
+  assert.equal(series[29].total, 300.5);
 });

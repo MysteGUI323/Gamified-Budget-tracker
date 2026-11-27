@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type {
   AppState,
   BudgetPeriod,
+  ChatMessage,
   ExpenseCategory,
   NavTab,
   NeedWant,
@@ -20,10 +21,16 @@ import {
   loadState,
   saveState,
 } from './store';
+import {
+  clearChatHistory,
+  loadChatHistory,
+  saveChatHistory,
+} from './advisor';
 import { ExpenseView } from './components/ExpenseView';
 import { BudgetView } from './components/BudgetView';
 import { SavingsView } from './components/SavingsView';
 import { HistoryView } from './components/HistoryView';
+import { AdvisorView } from './components/AdvisorView';
 import { SettingsView } from './components/SettingsView';
 
 const NAV_ITEMS: { key: NavTab; label: string }[] = [
@@ -31,16 +38,29 @@ const NAV_ITEMS: { key: NavTab; label: string }[] = [
   { key: 'BUDGET', label: '💰 Budget' },
   { key: 'SAVINGS', label: '🎯 Savings' },
   { key: 'HISTORY', label: '📊 History' },
+  { key: 'ADVISOR', label: '💬 Advisor' },
 ];
 
 export function App() {
   const [state, setState] = useState<AppState>(() => loadState());
   const [activeTab, setActiveTab] = useState<NavTab>('EXPENSES');
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>(() =>
+    loadChatHistory()
+  );
 
   useEffect(() => {
     saveState(state);
     document.documentElement.setAttribute('data-theme', state.theme);
   }, [state]);
+
+  useEffect(() => {
+    saveChatHistory(chatMessages);
+  }, [chatMessages]);
+
+  const handleClearChat = () => {
+    setChatMessages([]);
+    clearChatHistory();
+  };
 
   const handleAddExpense = (
     description: string,
@@ -304,6 +324,14 @@ export function App() {
           <HistoryView
             expenses={state.expenses}
             onClearAll={handleClearExpenses}
+          />
+        )}
+        {activeTab === 'ADVISOR' && (
+          <AdvisorView
+            state={state}
+            messages={chatMessages}
+            onMessagesChange={setChatMessages}
+            onClearMessages={handleClearChat}
           />
         )}
         {activeTab === 'SETTINGS' && (

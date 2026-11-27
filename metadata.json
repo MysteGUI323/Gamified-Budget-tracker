@@ -1,5 +1,6 @@
 {
   "name": "Student Budget Tracker",
   "description": "A budgeting app built for students to track expenses, manage prorated budgets, and build saving habits with a gamified XP and ranking system.",
-  "requestFramePermissions": []
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

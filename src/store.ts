@@ -178,6 +178,42 @@ export function getPeriodExpenses(
   return expenses.filter((e) => e.date >= start);
 }
 
+export interface DailySpendingPoint {
+  date: string;
+  label: string;
+  total: number;
+}
+
+export function getDailySpendingLast30Days(
+  expenses: Expense[],
+  now: Date = new Date()
+): DailySpendingPoint[] {
+  const totalsByDate = new Map<string, number>();
+  for (const e of expenses) {
+    totalsByDate.set(e.date, (totalsByDate.get(e.date) ?? 0) + e.amount);
+  }
+
+  const points: DailySpendingPoint[] = [];
+  for (let offset = 29; offset >= 0; offset--) {
+    const day = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate() - offset
+    );
+    const iso = todayISO(day);
+    const label = day.toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+    });
+    points.push({
+      date: iso,
+      label,
+      total: Number((totalsByDate.get(iso) ?? 0).toFixed(2)),
+    });
+  }
+  return points;
+}
+
 export function applyUpdateExpense(
   state: AppState,
   id: string,

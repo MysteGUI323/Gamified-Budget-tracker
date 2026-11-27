@@ -24,7 +24,28 @@ export type ThemeName =
   | 'Forest Green'
   | 'Warm Sunset';
 
-export type NavTab = 'EXPENSES' | 'BUDGET' | 'SAVINGS' | 'HISTORY' | 'SETTINGS';
+export type NavTab =
+  | 'EXPENSES'
+  | 'BUDGET'
+  | 'SAVINGS'
+  | 'HISTORY'
+  | 'ADVISOR'
+  | 'SETTINGS';
+
+export interface GroundingSource {
+  title: string;
+  uri: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  text: string;
+  timestamp: string;
+  sources?: GroundingSource[];
+  modelUsed?: string;
+  searchUsed?: boolean;
+}
 
 export interface Expense {
   id: string;
