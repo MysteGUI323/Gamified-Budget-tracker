@@ -23,10 +23,11 @@ object BudgetTheme {
 }
 
 private val BudgetShapes = Shapes(
-    small = RoundedCornerShape(6.dp),
-    medium = RoundedCornerShape(10.dp),
-    large = RoundedCornerShape(14.dp),
-    extraLarge = RoundedCornerShape(20.dp)
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(10.dp),
+    medium = RoundedCornerShape(14.dp),
+    large = RoundedCornerShape(18.dp),
+    extraLarge = RoundedCornerShape(24.dp)
 )
 
 @Composable
@@ -38,7 +39,7 @@ fun StudentBudgetTheme(
     val colorScheme = if (palette.isLight) {
         lightColorScheme(
             primary = palette.accent,
-            onPrimary = Color.White,
+            onPrimary = palette.onAccent,
             secondary = palette.success,
             onSecondary = Color.White,
             tertiary = palette.warning,
@@ -48,6 +49,9 @@ fun StudentBudgetTheme(
             surface = palette.card,
             onSurface = palette.textPrimary,
             surfaceVariant = palette.cardAlt,
+            surfaceContainer = palette.card,
+            surfaceContainerHigh = palette.cardAlt,
+            surfaceContainerLow = palette.card,
             onSurfaceVariant = palette.textSecondary,
             outline = palette.border,
             error = palette.danger,
@@ -56,16 +60,19 @@ fun StudentBudgetTheme(
     } else {
         darkColorScheme(
             primary = palette.accent,
-            onPrimary = Color.White,
+            onPrimary = palette.onAccent,
             secondary = palette.success,
             onSecondary = Color.White,
             tertiary = palette.warning,
-            onTertiary = Color(0xFF0F172A),
+            onTertiary = Color(0xFF1A1200),
             background = palette.bg,
             onBackground = palette.textPrimary,
             surface = palette.card,
             onSurface = palette.textPrimary,
             surfaceVariant = palette.cardAlt,
+            surfaceContainer = palette.card,
+            surfaceContainerHigh = palette.cardAlt,
+            surfaceContainerLow = palette.card,
             onSurfaceVariant = palette.textSecondary,
             outline = palette.border,
             error = palette.danger,

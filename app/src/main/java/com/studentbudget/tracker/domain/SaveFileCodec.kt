@@ -104,10 +104,7 @@ object SaveFileCodec {
                 "CURRENT_SAVINGS" -> value.toDoubleOrNull()?.let { if (it >= 0.0) currentSavings = it }
                 "TOTAL_XP" -> value.toIntOrNull()?.let { if (it >= 0) totalXP = it }
                 "LEVEL" -> value.toIntOrNull()?.let { if (it >= 1) level = it }
-                "THEME" -> {
-                    val parsedTheme = ThemeName.entries.firstOrNull { it.displayName == value }
-                    if (parsedTheme != null) theme = parsedTheme
-                }
+                "THEME" -> theme = ThemeName.fromStringOrDark(value)
                 else -> {
                     if (key.startsWith("EXPENSE_")) {
                         val parts = splitUnescapedPipes(value, 5)

@@ -28,7 +28,7 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -71,6 +71,8 @@ import com.studentbudget.tracker.ui.components.BudgetConfirmDialog
 import com.studentbudget.tracker.ui.components.ConfirmVariant
 import com.studentbudget.tracker.ui.components.MarkdownText
 import com.studentbudget.tracker.ui.components.ThemedCard
+import com.studentbudget.tracker.ui.components.budgetTextFieldColors
+import com.studentbudget.tracker.ui.components.onColorFor
 import com.studentbudget.tracker.ui.theme.BudgetTheme
 import com.studentbudget.tracker.ui.theme.JetBrainsMonoFamily
 import java.text.SimpleDateFormat
@@ -157,7 +159,7 @@ fun AdvisorScreen(
                         containerColor = if (useWebSearch) colors.accent.copy(alpha = 0.15f) else colors.card,
                         contentColor = if (useWebSearch) colors.accent else colors.textSecondary
                     ),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(50),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     modifier = Modifier
                         .heightIn(min = 48.dp)
@@ -176,9 +178,9 @@ fun AdvisorScreen(
                     enabled = quickTipsState !is QuickTipsUiState.Loading,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = colors.accent,
-                        contentColor = Color.White
+                        contentColor = onColorFor(colors.accent)
                     ),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(50),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     modifier = Modifier
                         .heightIn(min = 48.dp)
@@ -202,7 +204,7 @@ fun AdvisorScreen(
                         containerColor = colors.card,
                         contentColor = colors.textPrimary
                     ),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(50),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     modifier = Modifier
                         .heightIn(min = 48.dp)
@@ -221,7 +223,7 @@ fun AdvisorScreen(
         // Live Budget Context Strip
         Surface(
             color = colors.card,
-            shape = RoundedCornerShape(8.dp),
+            shape = RoundedCornerShape(16.dp),
             border = BorderStroke(1.dp, colors.border),
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -248,12 +250,6 @@ fun AdvisorScreen(
                     value = "${snapshotMetrics.third}%",
                     color = colors.accent,
                     modifier = Modifier.weight(0.75f)
-                )
-                SnapshotMiniItem(
-                    label = "Rank",
-                    value = "Lv.${state.level}",
-                    color = colors.warning,
-                    modifier = Modifier.weight(0.65f)
                 )
             }
         }
@@ -324,7 +320,7 @@ fun AdvisorScreen(
                 .fillMaxWidth()
                 .weight(1f),
             color = colors.card,
-            shape = RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(18.dp),
             border = BorderStroke(1.dp, colors.border)
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
@@ -374,7 +370,7 @@ fun AdvisorScreen(
                                         containerColor = colors.bg,
                                         contentColor = colors.textPrimary
                                     ),
-                                    shape = RoundedCornerShape(8.dp),
+                                    shape = RoundedCornerShape(16.dp),
                                     modifier = Modifier
                                         .heightIn(min = 48.dp)
                                         .testTag("starter_prompt_$idx")
@@ -440,9 +436,9 @@ fun AdvisorScreen(
                                 }
 
                                 Surface(
-                                    color = if (isUser) colors.accent else colors.bg,
-                                    shape = RoundedCornerShape(12.dp),
-                                    border = if (isUser) null else BorderStroke(1.dp, colors.border),
+                                    color = if (isUser) colors.accent else colors.cardAlt,
+                                    shape = RoundedCornerShape(16.dp),
+                                    border = null,
                                     modifier = Modifier.widthIn(max = 520.dp)
                                 ) {
                                     Column(modifier = Modifier.padding(12.dp)) {
@@ -450,7 +446,7 @@ fun AdvisorScreen(
                                             Text(
                                                 text = msg.text,
                                                 style = MaterialTheme.typography.bodyMedium,
-                                                color = Color.White
+                                                color = onColorFor(colors.accent)
                                             )
                                         } else {
                                             MarkdownText(content = msg.text)
@@ -490,7 +486,7 @@ fun AdvisorScreen(
                                                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                                                         ) {
                                                             Icon(
-                                                                imageVector = Icons.Default.OpenInNew,
+                                                                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
                                                                 contentDescription = null,
                                                                 tint = colors.accent,
                                                                 modifier = Modifier.height(12.dp)
@@ -572,7 +568,7 @@ fun AdvisorScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(colors.cardAlt)
+                        .background(colors.card)
                         .padding(10.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -589,14 +585,8 @@ fun AdvisorScreen(
                             )
                         },
                         maxLines = 3,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = colors.input,
-                            unfocusedContainerColor = colors.input,
-                            focusedBorderColor = colors.accent,
-                            unfocusedBorderColor = colors.border,
-                            focusedTextColor = colors.textPrimary,
-                            unfocusedTextColor = colors.textPrimary
-                        ),
+                        colors = budgetTextFieldColors(),
+                        shape = RoundedCornerShape(24.dp),
                         modifier = Modifier
                             .weight(1f)
                             .testTag("advisor_message_input")
@@ -611,9 +601,9 @@ fun AdvisorScreen(
                         enabled = !isSending && inputText.trim().isNotEmpty(),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = colors.accent,
-                            contentColor = Color.White
+                            contentColor = onColorFor(colors.accent)
                         ),
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RoundedCornerShape(50),
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .testTag("advisor_send_button")

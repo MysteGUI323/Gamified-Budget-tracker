@@ -59,21 +59,9 @@ data class SavingsToast(
     val variant: SavingsToastVariant
 )
 
-enum class AdminLockVariant {
-    LOCKED,
-    UNLOCKED,
-    ERROR
-}
-
-data class AdminLockStatus(
-    val text: String = "Status: Locked",
-    val variant: AdminLockVariant = AdminLockVariant.LOCKED
-)
-
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     companion object {
         private const val TAG = "MainViewModel"
-        private const val ADMIN_PASSWORD = "Admin_Tools"
     }
 
     private val database = BudgetDatabase.getInstance(application)
@@ -108,14 +96,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _levelFlash = MutableStateFlow(false)
     val levelFlash: StateFlow<Boolean> = _levelFlash.asStateFlow()
 
-    private val _adminUnlocked = MutableStateFlow(false)
-    val adminUnlocked: StateFlow<Boolean> = _adminUnlocked.asStateFlow()
-
-    private val _adminLockStatus = MutableStateFlow(AdminLockStatus())
-    val adminLockStatus: StateFlow<AdminLockStatus> = _adminLockStatus.asStateFlow()
-
-    private val _adminShakeTrigger = MutableStateFlow(0)
-    val adminShakeTrigger: StateFlow<Int> = _adminShakeTrigger.asStateFlow()
+    /** Holds the new level while the level-up celebration is showing. */
+    private val _levelUpCelebration = MutableStateFlow<Int?>(null)
+    val levelUpCelebration: StateFlow<Int?> = _levelUpCelebration.asStateFlow()
 
     // Expenses
     fun addExpense(
@@ -184,6 +167,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val result = repository.depositSavings(appState.value, amount)
             if (result.leveledUp) {
                 triggerLevelFlash()
+                _levelUpCelebration.value = result.newLevel
                 showSavingsToast(
                     SavingsToast(
                         message = "⬆ LEVEL UP! Now Level ${result.newLevel} — ${BudgetLogic.getRankTitle(result.newLevel)}",
@@ -224,6 +208,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
         }
+    }
+
+    fun dismissLevelUpCelebration() {
+        _levelUpCelebration.value = null
     }
 
     private fun triggerLevelFlash() {
@@ -277,30 +265,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             repository.importState(restored)
         }
         return restored
-    }
-
-    fun unlockAdmin(password: String) {
-        if (password == ADMIN_PASSWORD) {
-            _adminUnlocked.value = true
-            _adminLockStatus.value = AdminLockStatus(
-                text = "Status: Unlocked",
-                variant = AdminLockVariant.UNLOCKED
-            )
-        } else {
-            _adminLockStatus.value = AdminLockStatus(
-                text = "Status: Wrong password.",
-                variant = AdminLockVariant.ERROR
-            )
-            _adminShakeTrigger.value++
-        }
-    }
-
-    fun lockAdmin() {
-        _adminUnlocked.value = false
-        _adminLockStatus.value = AdminLockStatus(
-            text = "Status: Locked",
-            variant = AdminLockVariant.LOCKED
-        )
     }
 
     fun resetSavings() {

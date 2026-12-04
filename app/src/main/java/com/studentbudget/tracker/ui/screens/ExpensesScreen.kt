@@ -1,43 +1,38 @@
 package com.studentbudget.tracker.ui.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -47,684 +42,555 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.studentbudget.tracker.domain.BudgetLogic
 import com.studentbudget.tracker.model.Expense
 import com.studentbudget.tracker.model.ExpenseCategory
 import com.studentbudget.tracker.model.NeedWant
 import com.studentbudget.tracker.ui.components.BudgetConfirmDialog
+import com.studentbudget.tracker.ui.components.BudgetStatCard
 import com.studentbudget.tracker.ui.components.ConfirmVariant
+import com.studentbudget.tracker.ui.components.DailySpendingLineChart
+import com.studentbudget.tracker.ui.components.ExpenseEditorDialog
+import com.studentbudget.tracker.ui.components.ExpenseListItem
+import com.studentbudget.tracker.ui.components.SectionHeader
+import com.studentbudget.tracker.ui.components.SegmentedToggle
 import com.studentbudget.tracker.ui.components.ThemedCard
+import com.studentbudget.tracker.ui.components.budgetTextFieldColors
+import com.studentbudget.tracker.ui.components.onColorFor
 import com.studentbudget.tracker.ui.theme.BudgetTheme
 import com.studentbudget.tracker.ui.theme.JetBrainsMonoFamily
-import java.util.Locale
+import kotlin.math.roundToInt
 
-@OptIn(ExperimentalFoundationApi::class)
+private enum class ExpensesView(val label: String) {
+    LIST("📋 List"),
+    INSIGHTS("📊 Insights")
+}
+
+private enum class SortKey(val label: String) {
+    DATE("Date"),
+    AMOUNT("Amount"),
+    CATEGORY("Category"),
+    NEED_WANT("Type"),
+    DESCRIPTION("Name")
+}
+
 @Composable
 fun ExpensesScreen(
     expenses: List<Expense>,
+    isWideScreen: Boolean,
     onAddExpense: (String, Double, ExpenseCategory, NeedWant) -> Unit,
     onUpdateExpense: (Expense, String, Double, ExpenseCategory, NeedWant) -> Unit,
     onRemoveExpense: (String) -> Unit,
+    onClearAll: () -> Unit,
     modifier: Modifier = Modifier
+) {
+    var view by remember { mutableStateOf(ExpensesView.LIST) }
+
+    Column(modifier = modifier.fillMaxSize()) {
+        SegmentedToggle(
+            options = ExpensesView.entries.toList(),
+            selected = view,
+            label = { it.label },
+            onSelect = { view = it },
+            testTagPrefix = "expenses_view",
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)
+        )
+        when (view) {
+            ExpensesView.LIST -> ExpenseListView(
+                expenses = expenses,
+                onAddExpense = onAddExpense,
+                onUpdateExpense = onUpdateExpense,
+                onRemoveExpense = onRemoveExpense
+            )
+            ExpensesView.INSIGHTS -> InsightsView(
+                expenses = expenses,
+                isWideScreen = isWideScreen,
+                onClearAll = onClearAll
+            )
+        }
+    }
+}
+
+@Composable
+private fun ExpenseListView(
+    expenses: List<Expense>,
+    onAddExpense: (String, Double, ExpenseCategory, NeedWant) -> Unit,
+    onUpdateExpense: (Expense, String, Double, ExpenseCategory, NeedWant) -> Unit,
+    onRemoveExpense: (String) -> Unit
 ) {
     val colors = BudgetTheme.colors
     var searchText by remember { mutableStateOf("") }
-    var filterCategory by remember { mutableStateOf<String>("All Categories") }
-    var filterMenuExpanded by remember { mutableStateOf(false) }
-    var selectedId by remember { mutableStateOf<String?>(null) }
+    var filterCategory by remember { mutableStateOf<ExpenseCategory?>(null) }
+    var sortKey by remember { mutableStateOf(SortKey.DATE) }
+    var sortAscending by remember { mutableStateOf(false) }
 
-    // Add / Edit Dialog state
-    var modalOpen by remember { mutableStateOf(false) }
+    var editorOpen by remember { mutableStateOf(false) }
     var editingExpense by remember { mutableStateOf<Expense?>(null) }
-    var descInput by remember { mutableStateOf("") }
-    var amountInput by remember { mutableStateOf("") }
-    var categoryInput by remember { mutableStateOf(ExpenseCategory.Food) }
-    var needWantInput by remember { mutableStateOf(NeedWant.Need) }
-    var formError by remember { mutableStateOf<String?>(null) }
-    var categoryDropdownExpanded by remember { mutableStateOf(false) }
+    var pendingDelete by remember { mutableStateOf<Expense?>(null) }
 
-    // Alert / Confirm Dialog
-    var alertTitle by remember { mutableStateOf("") }
-    var alertMessage by remember { mutableStateOf("") }
-    var alertInfoOnly by remember { mutableStateOf(true) }
-    var alertOpen by remember { mutableStateOf(false) }
-    var pendingDeleteId by remember { mutableStateOf<String?>(null) }
+    fun onSortTap(key: SortKey) {
+        if (sortKey == key) {
+            sortAscending = !sortAscending
+        } else {
+            sortKey = key
+            sortAscending = !(key == SortKey.DATE || key == SortKey.AMOUNT)
+        }
+    }
 
-    val filteredExpenses = remember(expenses, searchText, filterCategory) {
+    val visibleExpenses = remember(expenses, searchText, filterCategory, sortKey, sortAscending) {
         val q = searchText.trim().lowercase()
-        expenses.filter { e ->
-            val matchesText = q.isEmpty() || e.description.lowercase().contains(q)
-            val matchesCat =
-                filterCategory == "All Categories" || e.category.displayName == filterCategory
-            matchesText && matchesCat
+        val filtered = expenses.withIndex().filter { (_, e) ->
+            (q.isEmpty() || e.description.lowercase().contains(q)) &&
+                (filterCategory == null || e.category == filterCategory)
         }
-    }
-
-    val filteredTotal = remember(filteredExpenses) {
-        filteredExpenses.sumOf { it.amount }
-    }
-
-    fun openAddModal() {
-        editingExpense = null
-        descInput = ""
-        amountInput = ""
-        categoryInput = ExpenseCategory.Food
-        needWantInput = NeedWant.Need
-        formError = null
-        modalOpen = true
-    }
-
-    fun openEditModal(target: Expense? = null) {
-        val resolved = target ?: filteredExpenses.firstOrNull { it.id == selectedId }
-        if (resolved == null) {
-            alertTitle = "Oops"
-            alertMessage = "Select an expense to edit first."
-            alertInfoOnly = true
-            pendingDeleteId = null
-            alertOpen = true
-            return
+        val comparator = Comparator<IndexedValue<Expense>> { a, b ->
+            val cmp = when (sortKey) {
+                SortKey.DATE -> a.value.date.compareTo(b.value.date).let { if (it != 0) it else a.index.compareTo(b.index) }
+                SortKey.AMOUNT -> a.value.amount.compareTo(b.value.amount)
+                SortKey.CATEGORY -> a.value.category.displayName.compareTo(b.value.category.displayName)
+                SortKey.NEED_WANT -> a.value.needWant.label.compareTo(b.value.needWant.label)
+                SortKey.DESCRIPTION -> a.value.description.compareTo(b.value.description, ignoreCase = true)
+            }
+            if (sortAscending) cmp else -cmp
         }
-        editingExpense = resolved
-        descInput = resolved.description
-        amountInput = String.format(Locale.US, "%.2f", resolved.amount)
-        categoryInput = resolved.category
-        needWantInput = resolved.needWant
-        formError = null
-        modalOpen = true
+        filtered.sortedWith(comparator).map { it.value }
     }
+    val visibleTotal = remember(visibleExpenses) { visibleExpenses.sumOf { it.amount } }
 
-    fun triggerRemoveSelected() {
-        val targetId = selectedId
-        if (targetId == null || filteredExpenses.none { it.id == targetId }) {
-            alertTitle = "Oops"
-            alertMessage = "Select an expense to remove first."
-            alertInfoOnly = true
-            pendingDeleteId = null
-            alertOpen = true
-            return
-        }
-        alertTitle = "Confirm"
-        alertMessage = "Remove this expense?"
-        alertInfoOnly = false
-        pendingDeleteId = targetId
-        alertOpen = true
-    }
-
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        // Search / Filter Card
-        ThemedCard(borderColor = colors.accent) {
-            Text(
-                text = "🔍 Search Expenses",
-                style = MaterialTheme.typography.titleMedium,
-                color = colors.accent
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-
-            OutlinedTextField(
-                value = searchText,
-                onValueChange = { searchText = it },
-                placeholder = { Text("Search by description...", color = colors.textSecondary) },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Default.Search,
-                        contentDescription = null,
-                        tint = colors.textSecondary
-                    )
-                },
-                singleLine = true,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = colors.input,
-                    unfocusedContainerColor = colors.input,
-                    focusedBorderColor = colors.accent,
-                    unfocusedBorderColor = colors.border,
-                    focusedTextColor = colors.textPrimary,
-                    unfocusedTextColor = colors.textPrimary
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("expense_search_input")
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(modifier = Modifier.weight(1f)) {
-                    OutlinedButton(
-                        onClick = { filterMenuExpanded = true },
-                        border = BorderStroke(1.dp, colors.border),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = colors.input,
-                            contentColor = colors.textPrimary
-                        ),
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .testTag("expense_category_filter_button")
-                    ) {
-                        Text(
-                            text = filterCategory,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Icon(
-                            imageVector = Icons.Default.ArrowDropDown,
-                            contentDescription = "Filter category"
-                        )
-                    }
-
-                    DropdownMenu(
-                        expanded = filterMenuExpanded,
-                        onDismissRequest = { filterMenuExpanded = false },
-                        modifier = Modifier.background(colors.card)
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("All Categories", color = colors.textPrimary) },
-                            onClick = {
-                                filterCategory = "All Categories"
-                                filterMenuExpanded = false
+    Box(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("expense_list"),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            item(key = "search") {
+                OutlinedTextField(
+                    value = searchText,
+                    onValueChange = { searchText = it },
+                    placeholder = { Text("Search expenses", color = colors.textSecondary) },
+                    leadingIcon = {
+                        Icon(Icons.Default.Search, contentDescription = null, tint = colors.textSecondary)
+                    },
+                    trailingIcon = if (searchText.isNotEmpty()) {
+                        {
+                            IconButton(onClick = { searchText = "" }) {
+                                Icon(Icons.Default.Close, contentDescription = "Clear search", tint = colors.textSecondary)
                             }
-                        )
-                        ExpenseCategory.entries.forEach { cat ->
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        "${cat.emoji} ${cat.displayName}",
-                                        color = colors.textPrimary
-                                    )
-                                },
-                                onClick = {
-                                    filterCategory = cat.displayName
-                                    filterMenuExpanded = false
-                                }
-                            )
                         }
-                    }
-                }
-
-                Button(
-                    onClick = { openAddModal() },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = colors.accent,
-                        contentColor = Color.White
-                    ),
-                    shape = RoundedCornerShape(8.dp),
+                    } else {
+                        null
+                    },
+                    singleLine = true,
+                    colors = budgetTextFieldColors(),
+                    shape = RoundedCornerShape(50),
                     modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("add_expense_button")
+                        .fillMaxWidth()
+                        .testTag("expense_search_input")
+                )
+            }
+
+            item(key = "category_filters") {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    contentPadding = PaddingValues(vertical = 6.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Add,
-                        contentDescription = null
-                    )
-                    Spacer(modifier = Modifier.padding(horizontal = 2.dp))
-                    Text("Add Expense")
+                    item {
+                        ExpenseFilterChip(
+                            label = "All",
+                            selected = filterCategory == null,
+                            onClick = { filterCategory = null },
+                            testTag = "expense_filter_all"
+                        )
+                    }
+                    items(ExpenseCategory.entries.toList()) { cat ->
+                        ExpenseFilterChip(
+                            label = "${cat.emoji} ${cat.displayName}",
+                            selected = filterCategory == cat,
+                            onClick = { filterCategory = if (filterCategory == cat) null else cat },
+                            testTag = "expense_filter_${cat.name.lowercase()}"
+                        )
+                    }
                 }
             }
-        }
 
-        // List Header
-        Text(
-            text = "📋 Recent Expenses",
-            style = MaterialTheme.typography.titleMedium,
-            color = colors.textPrimary
-        )
+            item(key = "sort") {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    item {
+                        Text(
+                            text = "Sort:",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.textSecondary,
+                            modifier = Modifier.padding(top = 14.dp, end = 2.dp)
+                        )
+                    }
+                    items(SortKey.entries.toList()) { key ->
+                        val selected = sortKey == key
+                        val arrow = if (!selected) "" else if (sortAscending) " ↑" else " ↓"
+                        ExpenseFilterChip(
+                            label = key.label + arrow,
+                            selected = selected,
+                            onClick = { onSortTap(key) },
+                            testTag = "sort_${key.name.lowercase()}"
+                        )
+                    }
+                }
+            }
 
-        // Expense List Container
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
-            color = colors.card,
-            shape = RoundedCornerShape(10.dp),
-            border = BorderStroke(1.dp, colors.border)
-        ) {
-            if (filteredExpenses.isEmpty()) {
-                Box(
+            item(key = "summary") {
+                Row(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .padding(24.dp),
-                    contentAlignment = Alignment.Center
+                        .fillMaxWidth()
+                        .padding(top = 8.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (expenses.isEmpty()) {
-                            "No expenses logged yet. Tap \"Add Expense\" to start."
+                        text = if (visibleExpenses.size < expenses.size) {
+                            "${visibleExpenses.size} of ${expenses.size} expenses"
                         } else {
-                            "No expenses match your filter."
+                            "${expenses.size} expenses"
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.textSecondary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = BudgetLogic.formatPeso(visibleTotal),
+                        style = MaterialTheme.typography.titleSmall.copy(fontFamily = JetBrainsMonoFamily),
+                        color = colors.accent,
+                        modifier = Modifier.testTag("expense_total_text")
+                    )
+                }
+            }
+
+            if (visibleExpenses.isEmpty()) {
+                item(key = "empty") {
+                    Text(
+                        text = if (expenses.isEmpty()) {
+                            "No expenses yet.\nTap \"Add\" to log your first one."
+                        } else {
+                            "No expenses match your search."
                         },
                         style = MaterialTheme.typography.bodyLarge,
                         color = colors.textSecondary,
-                        textAlign = TextAlign.Center
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 48.dp)
                     )
                 }
             } else {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .testTag("expense_list")
-                ) {
-                    itemsIndexed(filteredExpenses, key = { _, item -> item.id }) { idx, expense ->
-                        val isSelected = expense.id == selectedId
-                        val isNeed = expense.needWant == NeedWant.Need
-                        val rowBg = when {
-                            isSelected -> colors.accent
-                            idx % 2 == 0 -> colors.card
-                            else -> colors.cardAlt
-                        }
-
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(rowBg)
-                                .combinedClickable(
-                                    onClick = {
-                                        selectedId = if (isSelected) null else expense.id
-                                    },
-                                    onDoubleClick = { openEditModal(expense) },
-                                    onLongClick = { openEditModal(expense) }
-                                )
-                                .padding(horizontal = 12.dp, vertical = 12.dp)
-                                .testTag("expense_row_${expense.id}")
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(
-                                    modifier = Modifier.weight(1f),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(4.dp))
-                                            .background(
-                                                when {
-                                                    isSelected -> Color.White.copy(alpha = 0.22f)
-                                                    isNeed -> colors.success.copy(alpha = 0.20f)
-                                                    else -> colors.warning.copy(alpha = 0.20f)
-                                                }
-                                            )
-                                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                                    ) {
-                                        Text(
-                                            text = "[${expense.needWant.label}]",
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 10.5.sp
-                                            ),
-                                            color = when {
-                                                isSelected -> Color.White
-                                                isNeed -> colors.success
-                                                else -> colors.warning
-                                            }
-                                        )
-                                    }
-
-                                    Text(
-                                        text = expense.description,
-                                        style = MaterialTheme.typography.bodyMedium.copy(
-                                            fontWeight = FontWeight.SemiBold
-                                        ),
-                                        color = if (isSelected) Color.White else colors.textPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f, fill = false)
-                                    )
-                                }
-
-                                Spacer(modifier = Modifier.padding(horizontal = 4.dp))
-
-                                Text(
-                                    text = BudgetLogic.formatPeso(expense.amount),
-                                    style = MaterialTheme.typography.titleSmall.copy(
-                                        fontFamily = JetBrainsMonoFamily
-                                    ),
-                                    color = if (isSelected) Color.White else colors.textPrimary
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.height(4.dp))
-
-                            Text(
-                                text = "[${BudgetLogic.formatExpenseDate(expense.date)}] ${expense.category.emoji} ${expense.category.displayName}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (isSelected) {
-                                    Color.White.copy(alpha = 0.85f)
-                                } else {
-                                    colors.textSecondary
-                                }
-                            )
-                        }
-
-                        if (idx < filteredExpenses.lastIndex) {
-                            HorizontalDivider(
-                                color = colors.border.copy(alpha = 0.4f),
-                                thickness = 1.dp
-                            )
-                        }
-                    }
+                items(visibleExpenses, key = { it.id }) { expense ->
+                    ExpenseListItem(
+                        expense = expense,
+                        onClick = {
+                            editingExpense = expense
+                            editorOpen = true
+                        },
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(colors.card)
+                    )
+                }
+                item(key = "hint") {
+                    Text(
+                        text = "Tap an expense to edit or delete it.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textSecondary,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 10.dp)
+                    )
                 }
             }
         }
 
-        // Actions + Total Row
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "Total: ${BudgetLogic.formatPeso(filteredTotal)}" +
-                    if (filteredExpenses.size < expenses.size) {
-                        " (${filteredExpenses.size}/${expenses.size})"
-                    } else {
-                        ""
-                    },
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontFamily = JetBrainsMonoFamily
-                ),
-                color = colors.accent,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = { openEditModal() },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = colors.accent,
-                        contentColor = Color.White
-                    ),
-                    shape = RoundedCornerShape(8.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("edit_selected_expense_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Edit,
-                        contentDescription = "Edit Selected"
-                    )
-                    Spacer(modifier = Modifier.padding(horizontal = 2.dp))
-                    Text("Edit")
-                }
-
-                Button(
-                    onClick = { triggerRemoveSelected() },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = colors.danger,
-                        contentColor = Color.White
-                    ),
-                    shape = RoundedCornerShape(8.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("remove_selected_expense_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Delete,
-                        contentDescription = "Remove Selected"
-                    )
-                    Spacer(modifier = Modifier.padding(horizontal = 2.dp))
-                    Text("Remove")
-                }
-            }
-        }
-    }
-
-    // Add / Edit Expense Modal Dialog
-    if (modalOpen) {
-        AlertDialog(
-            onDismissRequest = { modalOpen = false },
-            containerColor = colors.bg,
-            title = {
-                Text(
-                    text = if (editingExpense != null) "✏️ Edit Expense" else "➕ Add New Expense",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = colors.accent
-                )
+        ExtendedFloatingActionButton(
+            onClick = {
+                editingExpense = null
+                editorOpen = true
             },
-            text = {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    OutlinedTextField(
-                        value = descInput,
-                        onValueChange = { descInput = it },
-                        label = { Text("Description") },
-                        placeholder = { Text("e.g. Lunch at canteen") },
-                        singleLine = true,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = colors.input,
-                            unfocusedContainerColor = colors.input,
-                            focusedBorderColor = colors.accent,
-                            unfocusedBorderColor = colors.border,
-                            focusedTextColor = colors.textPrimary,
-                            unfocusedTextColor = colors.textPrimary
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("expense_modal_desc_input")
-                    )
-
-                    OutlinedTextField(
-                        value = amountInput,
-                        onValueChange = { amountInput = it },
-                        label = { Text("Amount (₱)") },
-                        placeholder = { Text("0.00") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = colors.input,
-                            unfocusedContainerColor = colors.input,
-                            focusedBorderColor = colors.accent,
-                            unfocusedBorderColor = colors.border,
-                            focusedTextColor = colors.textPrimary,
-                            unfocusedTextColor = colors.textPrimary
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("expense_modal_amount_input")
-                    )
-
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        OutlinedButton(
-                            onClick = { categoryDropdownExpanded = true },
-                            border = BorderStroke(1.dp, colors.border),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                containerColor = colors.input,
-                                contentColor = colors.textPrimary
-                            ),
-                            shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .testTag("expense_modal_category_button")
-                        ) {
-                            Text(
-                                text = "Category: ${categoryInput.emoji} ${categoryInput.displayName}",
-                                modifier = Modifier.weight(1f)
-                            )
-                            Icon(
-                                imageVector = Icons.Default.ArrowDropDown,
-                                contentDescription = "Select category"
-                            )
-                        }
-
-                        DropdownMenu(
-                            expanded = categoryDropdownExpanded,
-                            onDismissRequest = { categoryDropdownExpanded = false },
-                            modifier = Modifier.background(colors.card)
-                        ) {
-                            ExpenseCategory.entries.forEach { cat ->
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            "${cat.emoji} ${cat.displayName}",
-                                            color = colors.textPrimary
-                                        )
-                                    },
-                                    onClick = {
-                                        categoryInput = cat
-                                        categoryDropdownExpanded = false
-                                    }
-                                )
-                            }
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Button(
-                            onClick = { needWantInput = NeedWant.Need },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (needWantInput == NeedWant.Need) {
-                                    colors.accent
-                                } else {
-                                    colors.border
-                                },
-                                contentColor = if (needWantInput == NeedWant.Need) {
-                                    Color.White
-                                } else {
-                                    colors.textSecondary
-                                }
-                            ),
-                            shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 48.dp)
-                                .testTag("expense_modal_need_button")
-                        ) {
-                            Text("✅ Need")
-                        }
-
-                        Button(
-                            onClick = { needWantInput = NeedWant.Want },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (needWantInput == NeedWant.Want) {
-                                    colors.warning
-                                } else {
-                                    colors.border
-                                },
-                                contentColor = if (needWantInput == NeedWant.Want) {
-                                    Color.White
-                                } else {
-                                    colors.textSecondary
-                                }
-                            ),
-                            shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 48.dp)
-                                .testTag("expense_modal_want_button")
-                        ) {
-                            Text("🛍 Want")
-                        }
-                    }
-
-                    if (formError != null) {
-                        Text(
-                            text = formError!!,
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                fontWeight = FontWeight.SemiBold
-                            ),
-                            color = colors.danger
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val trimmed = descInput.trim()
-                        if (trimmed.isEmpty()) {
-                            formError = "Description can't be empty."
-                            return@Button
-                        }
-                        val parsed = amountInput.trim().toDoubleOrNull()
-                        if (parsed == null || parsed <= 0.0) {
-                            formError = "Enter a valid amount greater than 0."
-                            return@Button
-                        }
-                        val target = editingExpense
-                        if (target != null) {
-                            onUpdateExpense(target, trimmed, parsed, categoryInput, needWantInput)
-                        } else {
-                            onAddExpense(trimmed, parsed, categoryInput, needWantInput)
-                        }
-                        modalOpen = false
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = colors.accent,
-                        contentColor = Color.White
-                    ),
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("expense_modal_submit_button")
-                ) {
-                    Text(if (editingExpense != null) "Save Changes" else "Add Expense")
-                }
-            },
-            dismissButton = {
-                Button(
-                    onClick = { modalOpen = false },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = colors.warning,
-                        contentColor = Color.White
-                    ),
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("expense_modal_cancel_button")
-                ) {
-                    Text("Cancel")
-                }
-            }
+            icon = { Icon(Icons.Default.Add, contentDescription = null) },
+            text = { Text("Add", fontWeight = FontWeight.Bold) },
+            containerColor = colors.accent,
+            contentColor = onColorFor(colors.accent),
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(16.dp)
+                .testTag("add_expense_button")
         )
     }
 
-    BudgetConfirmDialog(
-        open = alertOpen,
-        title = alertTitle,
-        message = alertMessage,
-        confirmLabel = "Remove",
-        confirmVariant = ConfirmVariant.DANGER,
-        infoOnly = alertInfoOnly,
-        onConfirm = {
-            val toDelete = pendingDeleteId
-            if (!alertInfoOnly && toDelete != null) {
-                onRemoveExpense(toDelete)
-                selectedId = null
+    ExpenseEditorDialog(
+        open = editorOpen,
+        editing = editingExpense,
+        onDismiss = { editorOpen = false },
+        onSave = { desc, amount, category, needWant ->
+            val target = editingExpense
+            if (target != null) {
+                onUpdateExpense(target, desc, amount, category, needWant)
+            } else {
+                onAddExpense(desc, amount, category, needWant)
             }
-            alertOpen = false
-            pendingDeleteId = null
+            editorOpen = false
         },
-        onDismiss = {
-            alertOpen = false
-            pendingDeleteId = null
+        onDelete = {
+            pendingDelete = editingExpense
+            editorOpen = false
         }
+    )
+
+    BudgetConfirmDialog(
+        open = pendingDelete != null,
+        title = "Delete expense?",
+        message = pendingDelete?.let {
+            "\"${it.description}\" (${BudgetLogic.formatPeso(it.amount)}) will be removed."
+        } ?: "",
+        confirmLabel = "Delete",
+        confirmVariant = ConfirmVariant.DANGER,
+        onConfirm = {
+            pendingDelete?.let { onRemoveExpense(it.id) }
+            pendingDelete = null
+        },
+        onDismiss = { pendingDelete = null }
+    )
+}
+
+@Composable
+private fun ExpenseFilterChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    testTag: String
+) {
+    val colors = BudgetTheme.colors
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(label, style = MaterialTheme.typography.labelMedium) },
+        shape = RoundedCornerShape(50),
+        colors = FilterChipDefaults.filterChipColors(
+            containerColor = colors.card,
+            labelColor = colors.textSecondary,
+            selectedContainerColor = colors.accent,
+            selectedLabelColor = onColorFor(colors.accent)
+        ),
+        border = FilterChipDefaults.filterChipBorder(
+            enabled = true,
+            selected = selected,
+            borderColor = colors.border,
+            selectedBorderColor = colors.accent
+        ),
+        modifier = Modifier.testTag(testTag)
+    )
+}
+
+@Composable
+private fun InsightsView(
+    expenses: List<Expense>,
+    isWideScreen: Boolean,
+    onClearAll: () -> Unit
+) {
+    val colors = BudgetTheme.colors
+    var confirmClear by remember { mutableStateOf(false) }
+
+    val grandTotal = remember(expenses) { expenses.sumOf { it.amount } }
+    val categoryTotals = remember(expenses) {
+        ExpenseCategory.entries
+            .map { cat -> cat to expenses.filter { it.category == cat }.sumOf { it.amount } }
+            .filter { it.second > 0.0 }
+            .sortedByDescending { it.second }
+    }
+    val dailySpendingData = remember(expenses) { BudgetLogic.getDailySpendingLast30Days(expenses) }
+    val last30Total = remember(dailySpendingData) { dailySpendingData.sumOf { it.total } }
+    val needsTotal = remember(expenses) { expenses.filter { it.needWant == NeedWant.Need }.sumOf { it.amount } }
+    val wantsTotal = grandTotal - needsTotal
+
+    val statsSection: @Composable () -> Unit = {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            BudgetStatCard(
+                title = "All time",
+                value = BudgetLogic.formatPeso(grandTotal),
+                valueColor = colors.textPrimary,
+                modifier = Modifier.weight(1f)
+            )
+            BudgetStatCard(
+                title = "Last 30 days",
+                value = BudgetLogic.formatPeso(last30Total),
+                valueColor = colors.accent,
+                modifier = Modifier.weight(1f)
+            )
+            BudgetStatCard(
+                title = "Avg / day",
+                value = BudgetLogic.formatPeso(last30Total / 30.0),
+                valueColor = colors.warning,
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+
+    val needsWantsSection: @Composable () -> Unit = {
+        if (grandTotal > 0.0) {
+            val needsPct = ((needsTotal / grandTotal) * 100.0).roundToInt()
+            ThemedCard {
+                Text(
+                    text = "Needs vs wants",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = colors.textPrimary
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(14.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(colors.warning)
+                ) {
+                    if (needsPct > 0) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(needsPct / 100f)
+                                .background(colors.success)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Row {
+                    Text(
+                        text = "✅ Needs $needsPct% • ${BudgetLogic.formatPeso(needsTotal)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.success,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = "🛍 Wants ${100 - needsPct}% • ${BudgetLogic.formatPeso(wantsTotal)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.warning
+                    )
+                }
+            }
+        }
+    }
+
+    val breakdownSection: @Composable () -> Unit = {
+        SectionHeader(title = "By category")
+        ThemedCard {
+            if (categoryTotals.isEmpty()) {
+                Text(
+                    text = "No category data yet.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textSecondary
+                )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    categoryTotals.forEach { (category, total) ->
+                        val pct = if (grandTotal > 0.0) ((total / grandTotal) * 100.0).roundToInt() else 0
+                        Column {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = "${category.emoji} ${category.displayName}",
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = colors.textPrimary,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    text = "${BudgetLogic.formatPeso(total)} · $pct%",
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMonoFamily),
+                                    color = colors.textSecondary
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(8.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(colors.cardAlt)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxHeight()
+                                        .fillMaxWidth((pct / 100f).coerceIn(0f, 1f))
+                                        .clip(RoundedCornerShape(50))
+                                        .background(category.color)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    val clearButton: @Composable () -> Unit = {
+        OutlinedButton(
+            onClick = { confirmClear = true },
+            enabled = expenses.isNotEmpty(),
+            border = BorderStroke(1.dp, colors.danger.copy(alpha = 0.6f)),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.danger),
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .testTag("clear_all_history_button")
+        ) {
+            Text("🗑  Clear all expense history")
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        if (isWideScreen) {
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Column(
+                    modifier = Modifier.weight(1.2f),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    statsSection()
+                    DailySpendingLineChart(points = dailySpendingData)
+                    needsWantsSection()
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    breakdownSection()
+                    clearButton()
+                }
+            }
+        } else {
+            statsSection()
+            DailySpendingLineChart(points = dailySpendingData)
+            needsWantsSection()
+            breakdownSection()
+            clearButton()
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+    }
+
+    BudgetConfirmDialog(
+        open = confirmClear,
+        title = "Clear all expenses?",
+        message = "This deletes ALL expense history and can't be undone.",
+        confirmLabel = "Clear all",
+        confirmVariant = ConfirmVariant.DANGER,
+        onConfirm = {
+            onClearAll()
+            confirmClear = false
+        },
+        onDismiss = { confirmClear = false }
     )
 }

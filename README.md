@@ -4,12 +4,13 @@ A native Android budgeting app built with **Kotlin & Jetpack Compose** for stude
 
 ## ✨ Features
 
-- **Expense Tracking**: Log expenses with description, amount (₱), category, and **Need / Want** tags; live search and category filtering with real-time totals, plus tap-to-select and long-press/double-tap to edit or remove.
-- **Budget Management**: Weekly, Monthly, or Yearly periods with prorated budget tracking, **Basic** and **Advanced** (Needs vs. Wants pools) modes, stat cards, and an interactive **Spending Breakdown** donut chart.
-- **Savings & XP Gamification**: Overall savings goal progress, multiple named savings sub-goals with claiming, XP bar (+1 XP per ₱10 saved, min +5 XP on deposits of ₱10 or more), withdrawal XP penalties, and 10 Saver Ranks from *Broke Boy* to *Financial Legend*.
-- **Expense History & Analytics**: Interactive 30-day daily spending line chart, sortable expense table, and per-category breakdown progress bars.
+- **Home Dashboard**: Player card with level, rank and XP bar, today's safe-to-spend amount, prorated budget progress, Needs / Wants pools, recent expenses and a spending breakdown. Edit the budget from a bottom sheet.
+- **Expense Tracking**: Log expenses with description, amount (₱), category, and **Need / Want** tags; search, category filters and sorting, tap any expense to edit or delete it.
+- **Budget Management**: Weekly, Monthly, or Yearly periods with prorated budget tracking (real month and year lengths), plus **Basic** and **Advanced** (Needs vs. Wants pools) modes.
+- **Savings & XP Gamification**: Savings goal progress, named sub-goals you can claim, XP bar (+1 XP per ₱10 saved, min +5 XP on deposits of ₱10 or more), withdrawal XP penalties, a Rank Road of 10 Saver Ranks from *Broke Boy* to *Financial Legend*, and a level-up celebration. Your level is always visible in the top bar.
+- **Insights**: 30-day daily spending chart, Needs vs Wants split and per-category breakdown, on the Expenses tab.
 - **AI Budget Advisor**: Streaming Gemini chat grounded with optional Google Search, live budget snapshot injection, Markdown rendering, and structured JSON **Quick Check-In** tips via Firebase AI Logic & App Check.
-- **Themes, Backup & Admin Tools**: 6 built-in themes (*Dark*, *Dark AMOLED*, *Light*, *Midnight Blue*, *Forest Green*, *Warm Sunset*), Desktop v2/v3 `.dat` save file export/import, and password-gated Admin Developer Tools (`Admin_Tools`), persisted locally with Room and DataStore.
+- **Themes & Backup**: Dark, Dark AMOLED and Light themes, Desktop v2/v3 `.dat` save file export/import, and reset tools in debug builds only. Data is stored locally with Room and DataStore.
 
 ## 🛠️ Build & Test
 

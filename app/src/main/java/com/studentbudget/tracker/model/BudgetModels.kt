@@ -56,14 +56,22 @@ enum class TrackingMode(val label: String) {
 enum class ThemeName(val displayName: String) {
     Dark("Dark"),
     DarkAmoled("Dark AMOLED"),
-    Light("Light"),
-    MidnightBlue("Midnight Blue"),
-    ForestGreen("Forest Green"),
-    WarmSunset("Warm Sunset");
+    Light("Light");
 
     companion object {
-        fun fromStringOrDark(raw: String): ThemeName =
-            entries.firstOrNull { it.displayName.equals(raw.trim(), ignoreCase = true) } ?: Dark
+        /** Themes removed in v3.1, mapped to the closest remaining theme. */
+        private val LEGACY_NAMES = mapOf(
+            "midnight blue" to Dark,
+            "forest green" to Dark,
+            "warm sunset" to Dark
+        )
+
+        fun fromStringOrDark(raw: String): ThemeName {
+            val trimmed = raw.trim()
+            return entries.firstOrNull { it.displayName.equals(trimmed, ignoreCase = true) }
+                ?: LEGACY_NAMES[trimmed.lowercase()]
+                ?: Dark
+        }
     }
 }
 
@@ -133,16 +141,13 @@ data class QuickTipsResult(
 @Serializable
 sealed interface AppRoute {
     @Serializable
+    data object Home : AppRoute
+
+    @Serializable
     data object Expenses : AppRoute
 
     @Serializable
-    data object Budget : AppRoute
-
-    @Serializable
     data object Savings : AppRoute
-
-    @Serializable
-    data object History : AppRoute
 
     @Serializable
     data object Advisor : AppRoute

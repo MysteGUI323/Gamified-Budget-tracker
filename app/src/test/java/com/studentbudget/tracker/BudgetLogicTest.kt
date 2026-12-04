@@ -112,7 +112,7 @@ class BudgetLogicTest {
             currentSavings = 800.0,
             totalXP = 120,
             level = 2,
-            theme = ThemeName.MidnightBlue,
+            theme = ThemeName.Light,
             expenses = listOf(
                 BudgetLogic.createExpense("Coffee | Cake", 185.5, ExpenseCategory.Food, NeedWant.Want, "2026-11-25")
             ),
@@ -128,7 +128,7 @@ class BudgetLogicTest {
         assertEquals(1500.0, restored.monthlyBudget, 0.01)
         assertEquals(60.0, restored.needsPercent, 0.01)
         assertEquals(TrackingMode.Advanced, restored.trackingMode)
-        assertEquals(ThemeName.MidnightBlue, restored.theme)
+        assertEquals(ThemeName.Light, restored.theme)
         assertEquals(1, restored.expenses.size)
         assertEquals("Coffee | Cake", restored.expenses[0].description)
         assertEquals(NeedWant.Want, restored.expenses[0].needWant)
@@ -231,7 +231,7 @@ class BudgetLogicTest {
     }
 
     @Test
-    fun advisorDailyAllowanceMatchesBudgetScreen() {
+    fun advisorDailyAllowanceMatchesHomeScreen() {
         val now = LocalDate.of(2026, 11, 10) // 30-day month, day 10 -> 21 days left incl. today
         val state = AppState(
             monthlyBudget = 3000.0,
@@ -253,5 +253,14 @@ class BudgetLogicTest {
 
         val consistent = "TOTAL_XP=300\nLEVEL=1\n"
         assertEquals(3, SaveFileCodec.parse(consistent).level)
+    }
+
+    @Test
+    fun removedThemesFallBackToDark() {
+        assertEquals(ThemeName.Dark, ThemeName.fromStringOrDark("Midnight Blue"))
+        assertEquals(ThemeName.Dark, ThemeName.fromStringOrDark("Warm Sunset"))
+        assertEquals(ThemeName.DarkAmoled, ThemeName.fromStringOrDark("dark amoled"))
+        assertEquals(ThemeName.Dark, SaveFileCodec.parse("THEME=Forest Green\n").theme)
+        assertEquals(ThemeName.Light, SaveFileCodec.parse("THEME=Light\n").theme)
     }
 }

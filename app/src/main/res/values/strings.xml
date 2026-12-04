@@ -2,10 +2,9 @@
 <resources>
     <string name="app_name">Student Budget Tracker</string>
     <string name="brand_title">Budget Tracker</string>
+    <string name="nav_home">Home</string>
     <string name="nav_expenses">Expenses</string>
-    <string name="nav_budget">Budget</string>
     <string name="nav_savings">Savings</string>
-    <string name="nav_history">History</string>
     <string name="nav_advisor">Advisor</string>
     <string name="nav_settings">Settings</string>
     <string name="cd_settings">Open Settings</string>

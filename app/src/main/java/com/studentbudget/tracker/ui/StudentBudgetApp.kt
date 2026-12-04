@@ -1,8 +1,8 @@
 package com.studentbudget.tracker.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,24 +10,21 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.BarChart
-import androidx.compose.material.icons.filled.ReceiptLong
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Savings
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.BarChart
-import androidx.compose.material.icons.outlined.ReceiptLong
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Savings
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -44,9 +41,9 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -54,6 +51,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
@@ -62,10 +60,13 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.studentbudget.tracker.R
 import com.studentbudget.tracker.model.AppRoute
+import com.studentbudget.tracker.ui.components.LevelChip
+import com.studentbudget.tracker.ui.components.LevelUpCelebration
+import com.studentbudget.tracker.ui.components.XpProgress
+import com.studentbudget.tracker.ui.components.onColorFor
 import com.studentbudget.tracker.ui.screens.AdvisorScreen
-import com.studentbudget.tracker.ui.screens.BudgetScreen
 import com.studentbudget.tracker.ui.screens.ExpensesScreen
-import com.studentbudget.tracker.ui.screens.HistoryScreen
+import com.studentbudget.tracker.ui.screens.HomeScreen
 import com.studentbudget.tracker.ui.screens.SavingsScreen
 import com.studentbudget.tracker.ui.screens.SettingsScreen
 import com.studentbudget.tracker.ui.theme.BudgetTheme
@@ -81,18 +82,18 @@ private data class NavDestinationItem(
 
 private val PRIMARY_NAV_ITEMS = listOf(
     NavDestinationItem(
-        route = AppRoute.Expenses,
-        labelRes = R.string.nav_expenses,
-        selectedIcon = Icons.Filled.ReceiptLong,
-        unselectedIcon = Icons.Outlined.ReceiptLong,
-        testTag = "nav_expenses"
+        route = AppRoute.Home,
+        labelRes = R.string.nav_home,
+        selectedIcon = Icons.Filled.Home,
+        unselectedIcon = Icons.Outlined.Home,
+        testTag = "nav_home"
     ),
     NavDestinationItem(
-        route = AppRoute.Budget,
-        labelRes = R.string.nav_budget,
-        selectedIcon = Icons.Filled.AccountBalanceWallet,
-        unselectedIcon = Icons.Outlined.AccountBalanceWallet,
-        testTag = "nav_budget"
+        route = AppRoute.Expenses,
+        labelRes = R.string.nav_expenses,
+        selectedIcon = Icons.AutoMirrored.Filled.ReceiptLong,
+        unselectedIcon = Icons.AutoMirrored.Outlined.ReceiptLong,
+        testTag = "nav_expenses"
     ),
     NavDestinationItem(
         route = AppRoute.Savings,
@@ -102,13 +103,6 @@ private val PRIMARY_NAV_ITEMS = listOf(
         testTag = "nav_savings"
     ),
     NavDestinationItem(
-        route = AppRoute.History,
-        labelRes = R.string.nav_history,
-        selectedIcon = Icons.Filled.BarChart,
-        unselectedIcon = Icons.Outlined.BarChart,
-        testTag = "nav_history"
-    ),
-    NavDestinationItem(
         route = AppRoute.Advisor,
         labelRes = R.string.nav_advisor,
         selectedIcon = Icons.Filled.AutoAwesome,
@@ -116,6 +110,14 @@ private val PRIMARY_NAV_ITEMS = listOf(
         testTag = "nav_advisor"
     )
 )
+
+private fun NavDestination?.titleRes(): Int = when {
+    this?.hasRoute<AppRoute.Expenses>() == true -> R.string.nav_expenses
+    this?.hasRoute<AppRoute.Savings>() == true -> R.string.nav_savings
+    this?.hasRoute<AppRoute.Advisor>() == true -> R.string.nav_advisor
+    this?.hasRoute<AppRoute.Settings>() == true -> R.string.nav_settings
+    else -> R.string.nav_home
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -130,15 +132,17 @@ fun StudentBudgetApp(
     val useWebSearch by viewModel.useWebSearch.collectAsStateWithLifecycle()
     val savingsToast by viewModel.savingsToast.collectAsStateWithLifecycle()
     val levelFlash by viewModel.levelFlash.collectAsStateWithLifecycle()
-    val adminUnlocked by viewModel.adminUnlocked.collectAsStateWithLifecycle()
-    val adminLockStatus by viewModel.adminLockStatus.collectAsStateWithLifecycle()
-    val adminShakeTrigger by viewModel.adminShakeTrigger.collectAsStateWithLifecycle()
+    val levelUpCelebration by viewModel.levelUpCelebration.collectAsStateWithLifecycle()
 
     val isWideScreen = widthSizeClass != WindowWidthSizeClass.Compact
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
     val isSettingsRoute = currentDestination?.hasRoute<AppRoute.Settings>() == true
+    val isHomeRoute = currentDestination?.hasRoute<AppRoute.Home>() ?: true
+    val xpProgress = remember(appState.totalXP, appState.level) {
+        XpProgress.from(appState.totalXP, appState.level)
+    }
 
     fun navigateToPrimary(route: AppRoute) {
         navController.navigate(route) {
@@ -157,75 +161,66 @@ fun StudentBudgetApp(
             containerColor = colors.bg,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
-                Box(modifier = Modifier.background(colors.headerBg)) {
-                    TopAppBar(
-                        colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = colors.headerBg,
-                            titleContentColor = colors.accent,
-                            actionIconContentColor = colors.textSecondary,
-                            navigationIconContentColor = colors.textPrimary
-                        ),
-                        navigationIcon = {
-                            if (isSettingsRoute) {
-                                IconButton(
-                                    onClick = { navController.popBackStack() },
-                                    modifier = Modifier.testTag("settings_back_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                        contentDescription = stringResource(R.string.cd_back)
-                                    )
-                                }
+                TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = colors.headerBg,
+                        scrolledContainerColor = colors.headerBg,
+                        titleContentColor = colors.textPrimary,
+                        actionIconContentColor = colors.textSecondary,
+                        navigationIconContentColor = colors.textPrimary
+                    ),
+                    navigationIcon = {
+                        if (isSettingsRoute) {
+                            IconButton(
+                                onClick = { navController.popBackStack() },
+                                modifier = Modifier.testTag("settings_back_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = stringResource(R.string.cd_back)
+                                )
                             }
-                        },
-                        title = {
-                            Text(
-                                text = if (isSettingsRoute) {
-                                    stringResource(R.string.nav_settings)
-                                } else {
-                                    "📚 ${stringResource(R.string.brand_title)}"
-                                },
-                                style = MaterialTheme.typography.titleLarge,
-                                color = colors.accent,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                        }
+                    },
+                    title = {
+                        Text(
+                            text = if (isHomeRoute) {
+                                stringResource(R.string.brand_title)
+                            } else {
+                                stringResource(currentDestination.titleRes())
+                            },
+                            style = MaterialTheme.typography.titleLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    actions = {
+                        if (!isSettingsRoute) {
+                            LevelChip(
+                                progress = xpProgress,
+                                onClick = { navigateToPrimary(AppRoute.Savings) }
                             )
-                        },
-                        actions = {
+                            Spacer(modifier = Modifier.width(4.dp))
                             IconButton(
                                 onClick = {
-                                    if (isSettingsRoute) {
-                                        navController.popBackStack()
-                                    } else {
-                                        navController.navigate(AppRoute.Settings) {
-                                            launchSingleTop = true
-                                        }
-                                    }
+                                    navController.navigate(AppRoute.Settings) { launchSingleTop = true }
                                 },
                                 modifier = Modifier.testTag("nav_settings_button")
                             ) {
                                 Icon(
-                                    imageVector = if (isSettingsRoute) {
-                                        Icons.Filled.Settings
-                                    } else {
-                                        Icons.Outlined.Settings
-                                    },
-                                    contentDescription = stringResource(R.string.cd_settings),
-                                    tint = if (isSettingsRoute) colors.accent else colors.textSecondary
+                                    imageVector = Icons.Outlined.Settings,
+                                    contentDescription = stringResource(R.string.cd_settings)
                                 )
                             }
                         }
-                    )
-                    HorizontalDivider(
-                        color = colors.border.copy(alpha = 0.5f),
-                        modifier = Modifier.align(Alignment.BottomCenter)
-                    )
-                }
+                    }
+                )
             },
             bottomBar = {
                 if (!isWideScreen && !isSettingsRoute) {
                     NavigationBar(
-                        containerColor = colors.headerBg,
+                        containerColor = colors.card,
+                        tonalElevation = 0.dp,
                         windowInsets = WindowInsets.navigationBars
                     ) {
                         PRIMARY_NAV_ITEMS.forEach { item ->
@@ -241,14 +236,10 @@ fun StudentBudgetApp(
                                     )
                                 },
                                 label = {
-                                    Text(
-                                        text = label,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                    Text(text = label, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 },
                                 colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = Color.White,
+                                    selectedIconColor = onColorFor(colors.accent),
                                     selectedTextColor = colors.accent,
                                     indicatorColor = colors.accent,
                                     unselectedIconColor = colors.textSecondary,
@@ -268,7 +259,7 @@ fun StudentBudgetApp(
             ) {
                 if (isWideScreen && !isSettingsRoute) {
                     NavigationRail(
-                        containerColor = colors.headerBg,
+                        containerColor = colors.card,
                         modifier = Modifier
                             .fillMaxHeight()
                             .windowInsetsPadding(WindowInsets.safeDrawing)
@@ -287,7 +278,7 @@ fun StudentBudgetApp(
                                 },
                                 label = { Text(label) },
                                 colors = NavigationRailItemDefaults.colors(
-                                    selectedIconColor = Color.White,
+                                    selectedIconColor = onColorFor(colors.accent),
                                     selectedTextColor = colors.accent,
                                     indicatorColor = colors.accent,
                                     unselectedIconColor = colors.textSecondary,
@@ -307,30 +298,32 @@ fun StudentBudgetApp(
                 ) {
                     NavHost(
                         navController = navController,
-                        startDestination = AppRoute.Expenses,
+                        startDestination = AppRoute.Home,
                         modifier = Modifier
                             .fillMaxWidth()
                             .widthIn(max = 1100.dp)
                             .fillMaxHeight()
                     ) {
+                        composable<AppRoute.Home> {
+                            HomeScreen(
+                                state = appState,
+                                levelFlash = levelFlash,
+                                isWideScreen = isWideScreen,
+                                onOpenSavings = { navigateToPrimary(AppRoute.Savings) },
+                                onOpenExpenses = { navigateToPrimary(AppRoute.Expenses) },
+                                onAddExpense = viewModel::addExpense,
+                                onSetBudgetConfig = viewModel::setBudgetConfig,
+                                onSetTrackingMode = viewModel::setTrackingMode
+                            )
+                        }
                         composable<AppRoute.Expenses> {
                             ExpensesScreen(
                                 expenses = appState.expenses,
+                                isWideScreen = isWideScreen,
                                 onAddExpense = viewModel::addExpense,
                                 onUpdateExpense = viewModel::updateExpense,
-                                onRemoveExpense = viewModel::removeExpense
-                            )
-                        }
-                        composable<AppRoute.Budget> {
-                            BudgetScreen(
-                                expenses = appState.expenses,
-                                budget = appState.monthlyBudget,
-                                budgetPeriod = appState.budgetPeriod,
-                                needsPercent = appState.needsPercent,
-                                trackingMode = appState.trackingMode,
-                                isWideScreen = isWideScreen,
-                                onSetBudgetConfig = viewModel::setBudgetConfig,
-                                onSetTrackingMode = viewModel::setTrackingMode
+                                onRemoveExpense = viewModel::removeExpense,
+                                onClearAll = viewModel::clearExpenses
                             )
                         }
                         composable<AppRoute.Savings> {
@@ -351,13 +344,6 @@ fun StudentBudgetApp(
                                 onClaimSavingsGoal = viewModel::claimSavingsGoal
                             )
                         }
-                        composable<AppRoute.History> {
-                            HistoryScreen(
-                                expenses = appState.expenses,
-                                isWideScreen = isWideScreen,
-                                onClearAll = viewModel::clearExpenses
-                            )
-                        }
                         composable<AppRoute.Advisor> {
                             AdvisorScreen(
                                 state = appState,
@@ -376,15 +362,10 @@ fun StudentBudgetApp(
                         composable<AppRoute.Settings> {
                             SettingsScreen(
                                 currentTheme = appState.theme,
-                                adminUnlocked = adminUnlocked,
-                                adminLockStatus = adminLockStatus,
-                                adminShakeTrigger = adminShakeTrigger,
                                 onBack = { navController.popBackStack() },
                                 onApplyTheme = viewModel::applyTheme,
                                 onSerializeSaveFile = viewModel::serializeSaveFile,
                                 onImportSaveFile = viewModel::importSaveFile,
-                                onUnlockAdmin = viewModel::unlockAdmin,
-                                onLockAdmin = viewModel::lockAdmin,
                                 onResetSavings = viewModel::resetSavings,
                                 onResetXP = viewModel::resetXP,
                                 onResetSavingsAndXP = viewModel::resetSavingsAndXP,
@@ -395,5 +376,10 @@ fun StudentBudgetApp(
                 }
             }
         }
+
+        LevelUpCelebration(
+            level = levelUpCelebration,
+            onDismiss = viewModel::dismissLevelUpCelebration
+        )
     }
 }
