@@ -8,6 +8,7 @@ import com.studentbudget.tracker.data.ai.BudgetAdvisorService
 import com.studentbudget.tracker.data.ai.ChatStreamEvent
 import com.studentbudget.tracker.data.local.BudgetDatabase
 import com.studentbudget.tracker.data.local.BudgetPreferences
+import com.studentbudget.tracker.data.local.ExpenseEntity
 import com.studentbudget.tracker.data.repository.BudgetRepository
 import com.studentbudget.tracker.domain.AdvisorLogic
 import com.studentbudget.tracker.domain.BudgetLogic
@@ -96,6 +97,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _levelFlash = MutableStateFlow(false)
     val levelFlash: StateFlow<Boolean> = _levelFlash.asStateFlow()
 
+    /** The last deleted expense, while its Undo snackbar is showing. */
+    private val _deletedExpense = MutableStateFlow<Expense?>(null)
+    val deletedExpense: StateFlow<Expense?> = _deletedExpense.asStateFlow()
+    private var pendingRestore: ExpenseEntity? = null
+
     /** Holds the new level while the level-up celebration is showing. */
     private val _levelUpCelebration = MutableStateFlow<Int?>(null)
     val levelUpCelebration: StateFlow<Int?> = _levelUpCelebration.asStateFlow()
@@ -105,10 +111,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         description: String,
         amount: Double,
         category: ExpenseCategory,
-        needWant: NeedWant
+        needWant: NeedWant,
+        date: String
     ) {
         viewModelScope.launch {
-            repository.addExpense(description, amount, category, needWant)
+            repository.addExpense(description, amount, category, needWant, date)
         }
     }
 
@@ -117,19 +124,35 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         description: String,
         amount: Double,
         category: ExpenseCategory,
-        needWant: NeedWant
+        needWant: NeedWant,
+        date: String
     ) {
         viewModelScope.launch {
-            val idx = appState.value.expenses.indexOfFirst { it.id == existing.id }
-            val orderHint = if (idx >= 0) idx.toLong() else System.currentTimeMillis()
-            repository.updateExpense(existing, description, amount, category, needWant, orderHint)
+            repository.updateExpense(existing, description, amount, category, needWant, date)
         }
     }
 
     fun removeExpense(id: String) {
         viewModelScope.launch {
-            repository.removeExpense(id)
+            val stored = repository.removeExpense(id) ?: return@launch
+            pendingRestore = stored
+            _deletedExpense.value = stored.toDomain()
         }
+    }
+
+    /** Restores the most recently deleted expense (from the Undo snackbar). */
+    fun undoRemoveExpense() {
+        val stored = pendingRestore ?: return
+        pendingRestore = null
+        _deletedExpense.value = null
+        viewModelScope.launch {
+            repository.restoreExpense(stored)
+        }
+    }
+
+    fun dismissDeletedExpense() {
+        pendingRestore = null
+        _deletedExpense.value = null
     }
 
     fun clearExpenses() {

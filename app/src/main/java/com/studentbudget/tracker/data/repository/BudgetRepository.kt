@@ -55,9 +55,10 @@ class BudgetRepository(
         description: String,
         amount: Double,
         category: ExpenseCategory,
-        needWant: NeedWant
+        needWant: NeedWant,
+        date: String = BudgetLogic.todayISO()
     ) {
-        val expense = BudgetLogic.createExpense(description, amount, category, needWant)
+        val expense = BudgetLogic.createExpense(description, amount, category, needWant, date)
         dao.upsertExpense(ExpenseEntity.fromDomain(expense, System.currentTimeMillis()))
     }
 
@@ -67,19 +68,28 @@ class BudgetRepository(
         amount: Double,
         category: ExpenseCategory,
         needWant: NeedWant,
-        orderHint: Long = System.currentTimeMillis()
+        date: String = existing.date
     ) {
-        val updated = existing.copy(
+        dao.updateExpenseFields(
+            id = existing.id,
             description = description,
             amount = amount,
-            category = category,
-            needWant = needWant
+            category = category.displayName,
+            needWant = needWant.label,
+            date = date
         )
-        dao.upsertExpense(ExpenseEntity.fromDomain(updated, orderHint))
     }
 
-    suspend fun removeExpense(id: String) {
+    /** Deletes an expense and returns the stored row so it can be restored. */
+    suspend fun removeExpense(id: String): ExpenseEntity? {
+        val stored = dao.getExpenseById(id)
         dao.deleteExpenseById(id)
+        return stored
+    }
+
+    /** Puts a deleted expense back in its original position. */
+    suspend fun restoreExpense(stored: ExpenseEntity) {
+        dao.upsertExpense(stored)
     }
 
     suspend fun clearExpenses() {

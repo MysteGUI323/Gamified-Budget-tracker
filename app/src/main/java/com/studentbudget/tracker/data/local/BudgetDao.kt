@@ -18,6 +18,23 @@ interface BudgetDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAllExpenses(expenses: List<ExpenseEntity>)
 
+    @Query("SELECT * FROM expenses WHERE id = :id")
+    suspend fun getExpenseById(id: String): ExpenseEntity?
+
+    /** Updates an expense's fields without changing its position (createdOrder). */
+    @Query(
+        "UPDATE expenses SET description = :description, amount = :amount, category = :category, " +
+            "needWant = :needWant, date = :date WHERE id = :id"
+    )
+    suspend fun updateExpenseFields(
+        id: String,
+        description: String,
+        amount: Double,
+        category: String,
+        needWant: String,
+        date: String
+    )
+
     @Query("DELETE FROM expenses WHERE id = :id")
     suspend fun deleteExpenseById(id: String)
 

@@ -21,6 +21,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDefaults
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SelectableDates
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
@@ -52,6 +58,9 @@ import com.studentbudget.tracker.model.ExpenseCategory
 import com.studentbudget.tracker.model.NeedWant
 import com.studentbudget.tracker.ui.theme.BudgetTheme
 import com.studentbudget.tracker.ui.theme.JetBrainsMonoFamily
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
 import java.util.Locale
 
 /**
@@ -64,7 +73,7 @@ fun ExpenseEditorDialog(
     open: Boolean,
     editing: Expense?,
     onDismiss: () -> Unit,
-    onSave: (String, Double, ExpenseCategory, NeedWant) -> Unit,
+    onSave: (String, Double, ExpenseCategory, NeedWant, String) -> Unit,
     onDelete: (() -> Unit)? = null
 ) {
     if (!open) return
@@ -76,6 +85,8 @@ fun ExpenseEditorDialog(
     }
     var categoryInput by remember(editing) { mutableStateOf(editing?.category ?: ExpenseCategory.Food) }
     var needWantInput by remember(editing) { mutableStateOf(editing?.needWant ?: NeedWant.Need) }
+    var dateInput by remember(editing) { mutableStateOf(editing?.date ?: BudgetLogic.todayISO()) }
+    var datePickerOpen by remember { mutableStateOf(false) }
     var formError by remember(editing) { mutableStateOf<String?>(null) }
 
     fun submit() {
@@ -89,7 +100,7 @@ fun ExpenseEditorDialog(
             formError = "Enter a valid amount greater than 0."
             return
         }
-        onSave(trimmed, parsed, categoryInput, needWantInput)
+        onSave(trimmed, parsed, categoryInput, needWantInput, dateInput)
     }
 
     Dialog(
@@ -142,6 +153,36 @@ fun ExpenseEditorDialog(
                         .fillMaxWidth()
                         .testTag("expense_modal_desc_input")
                 )
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "Date",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.textSecondary
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(colors.input)
+                            .clickable { datePickerOpen = true }
+                            .padding(horizontal = 14.dp, vertical = 14.dp)
+                            .testTag("expense_modal_date_button"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "📅  ${friendlyDate(dateInput)}",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = colors.textPrimary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = "Change",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = colors.accent
+                        )
+                    }
+                }
 
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
@@ -241,6 +282,84 @@ fun ExpenseEditorDialog(
             }
         }
     }
+
+    if (datePickerOpen) {
+        ExpenseDatePickerDialog(
+            initialDate = dateInput,
+            onDismiss = { datePickerOpen = false },
+            onConfirm = { picked ->
+                dateInput = picked
+                datePickerOpen = false
+            }
+        )
+    }
+}
+
+/** "Today", "Yesterday", or a formatted date like "Dec 03, 2026". */
+fun friendlyDate(iso: String, today: LocalDate = LocalDate.now()): String = when (iso) {
+    today.toString() -> "Today"
+    today.minusDays(1).toString() -> "Yesterday"
+    else -> BudgetLogic.formatExpenseDate(iso)
+}
+
+private fun isoToUtcMillis(iso: String): Long {
+    val date = runCatching { LocalDate.parse(iso) }.getOrDefault(LocalDate.now())
+    return date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ExpenseDatePickerDialog(
+    initialDate: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit
+) {
+    val colors = BudgetTheme.colors
+    val todayMillis = remember { isoToUtcMillis(LocalDate.now().toString()) }
+    val pickerState = rememberDatePickerState(
+        initialSelectedDateMillis = isoToUtcMillis(initialDate),
+        selectableDates = object : SelectableDates {
+            // No future expenses.
+            override fun isSelectableDate(utcTimeMillis: Long): Boolean = utcTimeMillis <= todayMillis
+            override fun isSelectableYear(year: Int): Boolean = year <= LocalDate.now().year
+        }
+    )
+
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val millis = pickerState.selectedDateMillis
+                    if (millis != null) {
+                        onConfirm(Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate().toString())
+                    } else {
+                        onDismiss()
+                    }
+                },
+                modifier = Modifier.testTag("date_picker_confirm_button")
+            ) {
+                Text("OK", color = colors.accent)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = colors.textSecondary)
+            }
+        },
+        colors = DatePickerDefaults.colors(containerColor = colors.card)
+    ) {
+        DatePicker(
+            state = pickerState,
+            colors = DatePickerDefaults.colors(
+                containerColor = colors.card,
+                selectedDayContainerColor = colors.accent,
+                selectedDayContentColor = onColorFor(colors.accent),
+                todayDateBorderColor = colors.accent,
+                todayContentColor = colors.accent
+            )
+        )
+    }
 }
 
 /** One expense row: category icon, description, date/type and amount. */
@@ -281,7 +400,7 @@ fun ExpenseListItem(
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "${BudgetLogic.formatExpenseDate(expense.date)} • ",
+                    text = "${friendlyDate(expense.date)} • ",
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.textSecondary
                 )

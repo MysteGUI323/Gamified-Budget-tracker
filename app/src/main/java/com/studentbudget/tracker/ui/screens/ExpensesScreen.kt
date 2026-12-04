@@ -82,8 +82,8 @@ private enum class SortKey(val label: String) {
 fun ExpensesScreen(
     expenses: List<Expense>,
     isWideScreen: Boolean,
-    onAddExpense: (String, Double, ExpenseCategory, NeedWant) -> Unit,
-    onUpdateExpense: (Expense, String, Double, ExpenseCategory, NeedWant) -> Unit,
+    onAddExpense: (String, Double, ExpenseCategory, NeedWant, String) -> Unit,
+    onUpdateExpense: (Expense, String, Double, ExpenseCategory, NeedWant, String) -> Unit,
     onRemoveExpense: (String) -> Unit,
     onClearAll: () -> Unit,
     modifier: Modifier = Modifier
@@ -118,8 +118,8 @@ fun ExpensesScreen(
 @Composable
 private fun ExpenseListView(
     expenses: List<Expense>,
-    onAddExpense: (String, Double, ExpenseCategory, NeedWant) -> Unit,
-    onUpdateExpense: (Expense, String, Double, ExpenseCategory, NeedWant) -> Unit,
+    onAddExpense: (String, Double, ExpenseCategory, NeedWant, String) -> Unit,
+    onUpdateExpense: (Expense, String, Double, ExpenseCategory, NeedWant, String) -> Unit,
     onRemoveExpense: (String) -> Unit
 ) {
     val colors = BudgetTheme.colors
@@ -130,7 +130,6 @@ private fun ExpenseListView(
 
     var editorOpen by remember { mutableStateOf(false) }
     var editingExpense by remember { mutableStateOf<Expense?>(null) }
-    var pendingDelete by remember { mutableStateOf<Expense?>(null) }
 
     fun onSortTap(key: SortKey) {
         if (sortKey == key) {
@@ -332,34 +331,20 @@ private fun ExpenseListView(
         open = editorOpen,
         editing = editingExpense,
         onDismiss = { editorOpen = false },
-        onSave = { desc, amount, category, needWant ->
+        onSave = { desc, amount, category, needWant, date ->
             val target = editingExpense
             if (target != null) {
-                onUpdateExpense(target, desc, amount, category, needWant)
+                onUpdateExpense(target, desc, amount, category, needWant, date)
             } else {
-                onAddExpense(desc, amount, category, needWant)
+                onAddExpense(desc, amount, category, needWant, date)
             }
             editorOpen = false
         },
+        // Deletes right away; the app shows an Undo snackbar.
         onDelete = {
-            pendingDelete = editingExpense
+            editingExpense?.let { onRemoveExpense(it.id) }
             editorOpen = false
         }
-    )
-
-    BudgetConfirmDialog(
-        open = pendingDelete != null,
-        title = "Delete expense?",
-        message = pendingDelete?.let {
-            "\"${it.description}\" (${BudgetLogic.formatPeso(it.amount)}) will be removed."
-        } ?: "",
-        confirmLabel = "Delete",
-        confirmVariant = ConfirmVariant.DANGER,
-        onConfirm = {
-            pendingDelete?.let { onRemoveExpense(it.id) }
-            pendingDelete = null
-        },
-        onDismiss = { pendingDelete = null }
     )
 }
 

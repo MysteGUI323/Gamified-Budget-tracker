@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -35,11 +36,17 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -133,6 +140,22 @@ fun StudentBudgetApp(
     val savingsToast by viewModel.savingsToast.collectAsStateWithLifecycle()
     val levelFlash by viewModel.levelFlash.collectAsStateWithLifecycle()
     val levelUpCelebration by viewModel.levelUpCelebration.collectAsStateWithLifecycle()
+    val deletedExpense by viewModel.deletedExpense.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(deletedExpense) {
+        val expense = deletedExpense ?: return@LaunchedEffect
+        val result = snackbarHostState.showSnackbar(
+            message = "Deleted \"${expense.description}\"",
+            actionLabel = "Undo",
+            duration = SnackbarDuration.Short
+        )
+        if (result == SnackbarResult.ActionPerformed) {
+            viewModel.undoRemoveExpense()
+        } else {
+            viewModel.dismissDeletedExpense()
+        }
+    }
 
     val isWideScreen = widthSizeClass != WindowWidthSizeClass.Compact
     val navController = rememberNavController()
@@ -160,6 +183,18 @@ fun StudentBudgetApp(
         Scaffold(
             containerColor = colors.bg,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            snackbarHost = {
+                SnackbarHost(hostState = snackbarHostState) { data ->
+                    Snackbar(
+                        snackbarData = data,
+                        containerColor = colors.cardAlt,
+                        contentColor = colors.textPrimary,
+                        actionColor = colors.accent,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.testTag("undo_snackbar")
+                    )
+                }
+            },
             topBar = {
                 TopAppBar(
                     colors = TopAppBarDefaults.topAppBarColors(

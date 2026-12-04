@@ -120,7 +120,7 @@ fun HomeScreen(
     isWideScreen: Boolean,
     onOpenSavings: () -> Unit,
     onOpenExpenses: () -> Unit,
-    onAddExpense: (String, Double, ExpenseCategory, NeedWant) -> Unit,
+    onAddExpense: (String, Double, ExpenseCategory, NeedWant, String) -> Unit,
     onSetBudgetConfig: (Double, BudgetPeriod, Double?) -> Unit,
     onSetTrackingMode: (TrackingMode) -> Unit,
     modifier: Modifier = Modifier
@@ -348,8 +348,8 @@ fun HomeScreen(
         open = addOpen,
         editing = null,
         onDismiss = { addOpen = false },
-        onSave = { desc, amount, category, needWant ->
-            onAddExpense(desc, amount, category, needWant)
+        onSave = { desc, amount, category, needWant, date ->
+            onAddExpense(desc, amount, category, needWant, date)
             addOpen = false
         }
     )
