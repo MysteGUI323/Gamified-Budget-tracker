@@ -125,6 +125,8 @@ data class AppState(
     val level: Int = 1,
     val theme: ThemeName = ThemeName.Dark,
     val unlockedAchievements: Set<String> = emptySet(),
+    /** ISO dates the user marked as "spent nothing today". */
+    val noSpendDays: Set<String> = emptySet(),
     val reminderEnabled: Boolean = false,
     val reminderHour: Int = 20,
     val reminderMinute: Int = 0

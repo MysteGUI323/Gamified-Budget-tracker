@@ -1,5 +1,6 @@
 package com.studentbudget.tracker.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -20,6 +21,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -126,6 +130,7 @@ fun HomeScreen(
     onAddExpense: (String, Double, ExpenseCategory, NeedWant, String) -> Unit,
     onSetBudgetConfig: (Double, BudgetPeriod, Double?) -> Unit,
     onSetTrackingMode: (TrackingMode) -> Unit,
+    onSetNoSpendToday: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = BudgetTheme.colors
@@ -164,8 +169,13 @@ fun HomeScreen(
             .map { it.value }
     }
     val xp = remember(state.totalXP, state.level) { XpProgress.from(state.totalXP, state.level) }
-    val streak = remember(state.expenses) { Gamification.loggingStreak(state.expenses) }
-    val loggedToday = remember(state.expenses) { Gamification.loggedOn(state.expenses, LocalDate.now()) }
+    val todayIso = LocalDate.now().toString()
+    val streak = remember(state.expenses, state.noSpendDays) {
+        Gamification.loggingStreak(state.expenses, noSpendDays = state.noSpendDays)
+    }
+    val spentToday = remember(state.expenses, todayIso) { state.expenses.any { it.date == todayIso } }
+    val noSpendToday = todayIso in state.noSpendDays
+    val loggedToday = spentToday || noSpendToday
     val elapsed = BudgetLogic.daysElapsed(period)
     val totalDays = BudgetLogic.periodLengthDays(period)
 
@@ -195,13 +205,33 @@ fun HomeScreen(
                     )
                     Text(
                         text = when {
-                            loggedToday -> "Logged today ✓ See you tomorrow!"
+                            noSpendToday -> "🧘 No-spend day ✓ Nice discipline!"
+                            spentToday -> "Logged today ✓ See you tomorrow!"
                             streak > 0 -> "Log an expense today to keep it going."
                             else -> "Log an expense to start a streak."
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = if (loggedToday) colors.success else colors.textSecondary
                     )
+                }
+                when {
+                    noSpendToday -> TextButton(
+                        onClick = { onSetNoSpendToday(false) },
+                        modifier = Modifier.testTag("undo_no_spend_button")
+                    ) {
+                        Text("Undo", color = colors.textSecondary)
+                    }
+                    !spentToday -> OutlinedButton(
+                        onClick = { onSetNoSpendToday(true) },
+                        border = BorderStroke(1.dp, colors.success.copy(alpha = 0.6f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.success),
+                        shape = RoundedCornerShape(50),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier.testTag("no_spend_today_button")
+                    ) {
+                        Text("No spend today", style = MaterialTheme.typography.labelMedium)
+                    }
+                    else -> {}
                 }
             }
         }

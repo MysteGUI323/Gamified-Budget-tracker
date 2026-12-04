@@ -84,6 +84,7 @@ object DailyReminder {
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("Did you spend anything today?")
             .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText("$text Spent nothing? Mark it as a no-spend day."))
             .setContentIntent(openApp)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
@@ -109,8 +110,11 @@ class ReminderWorker(
         )
         val state = repository.appStateFlow.first()
         if (!state.reminderEnabled) return Result.success()
-        if (repository.hasExpenseOn(BudgetLogic.todayISO())) return Result.success()
-        DailyReminder.show(applicationContext, Gamification.loggingStreak(state.expenses))
+        if (repository.isDayLogged(BudgetLogic.todayISO(), state.noSpendDays)) return Result.success()
+        DailyReminder.show(
+            applicationContext,
+            Gamification.loggingStreak(state.expenses, noSpendDays = state.noSpendDays)
+        )
         return Result.success()
     }
 }

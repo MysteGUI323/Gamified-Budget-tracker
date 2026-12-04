@@ -336,4 +336,30 @@ class BudgetLogicTest {
         val exact = LocalDateTime.of(2026, 12, 5, 20, 0)
         assertEquals(24L * 60 * 60 * 1000, ReminderLogic.millisUntilNext(20, 0, exact))
     }
+
+    @Test
+    fun noSpendDaysCountTowardStreakAndWeeklyAchievement() {
+        val today = LocalDate.of(2026, 12, 5)
+        // Expense today and Dec 3, no-spend on Dec 4 -> unbroken 3-day streak
+        val expenses = listOf(exp("2026-12-05"), exp("2026-12-03"))
+        assertEquals(1, Gamification.loggingStreak(expenses, today))
+        assertEquals(3, Gamification.loggingStreak(expenses, today, setOf("2026-12-04")))
+        // A no-spend mark today counts as logged
+        assertTrue(Gamification.loggedOn(emptyList(), today, setOf("2026-12-05")))
+        assertFalse(Gamification.loggedOn(emptyList(), today))
+
+        // Weekly achievement: 2 expense days + 2 no-spend days = 4 logged days
+        val weekToday = LocalDate.of(2026, 11, 10)
+        val state = AppState(
+            monthlyBudget = 3000.0,
+            expenses = listOf(exp("2026-11-09", 100.0), exp("2026-11-08", 100.0)),
+            noSpendDays = setOf("2026-11-07", "2026-11-06")
+        )
+        assertTrue(Gamification.underBudgetLastWeek(state, weekToday))
+        assertFalse(Gamification.underBudgetLastWeek(state.copy(noSpendDays = setOf("2026-11-07")), weekToday))
+
+        // Zero Hero unlocks at 3 no-spend days
+        val zero = AppState(noSpendDays = setOf("2026-12-01", "2026-12-02", "2026-12-03"))
+        assertTrue(Gamification.newlyEarned(zero, emptySet(), today).any { it.id == "no_spend_3" })
+    }
 }

@@ -46,6 +46,7 @@ class BudgetRepository(
             level = snapshot.level,
             theme = snapshot.theme,
             unlockedAchievements = snapshot.unlockedAchievements,
+            noSpendDays = snapshot.noSpendDays,
             reminderEnabled = snapshot.reminderEnabled,
             reminderHour = snapshot.reminderHour,
             reminderMinute = snapshot.reminderMinute
@@ -65,6 +66,7 @@ class BudgetRepository(
     ) {
         val expense = BudgetLogic.createExpense(description, amount, category, needWant, date)
         dao.upsertExpense(ExpenseEntity.fromDomain(expense, System.currentTimeMillis()))
+        clearNoSpendDay(date)
     }
 
     suspend fun updateExpense(
@@ -83,6 +85,21 @@ class BudgetRepository(
             needWant = needWant.label,
             date = date
         )
+        clearNoSpendDay(date)
+    }
+
+    /** Marks or unmarks [date] as a day with no spending. */
+    suspend fun setNoSpendDay(date: String, noSpend: Boolean) {
+        prefs.update {
+            it.copy(noSpendDays = if (noSpend) it.noSpendDays + date else it.noSpendDays - date)
+        }
+    }
+
+    /** A day with an expense is no longer a no-spend day. */
+    private suspend fun clearNoSpendDay(date: String) {
+        prefs.update { cur ->
+            if (date in cur.noSpendDays) cur.copy(noSpendDays = cur.noSpendDays - date) else cur
+        }
     }
 
     /** Deletes an expense and returns the stored row so it can be restored. */
@@ -213,6 +230,10 @@ class BudgetRepository(
 
     suspend fun hasExpenseOn(date: String): Boolean = dao.countExpensesOnDate(date) > 0
 
+    /** True if [date] has an expense or is marked as a no-spend day. */
+    suspend fun isDayLogged(date: String, noSpendDays: Set<String>): Boolean =
+        date in noSpendDays || hasExpenseOn(date)
+
     suspend fun setTheme(theme: ThemeName) {
         prefs.update { it.copy(theme = theme) }
     }
@@ -285,7 +306,8 @@ class BudgetRepository(
                 totalXP = 0,
                 level = 1,
                 theme = cur.theme,
-                unlockedAchievements = emptySet()
+                unlockedAchievements = emptySet(),
+                noSpendDays = emptySet()
             )
         }
     }

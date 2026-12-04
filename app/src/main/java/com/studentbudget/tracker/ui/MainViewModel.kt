@@ -126,6 +126,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Marks today as a no-spend day (or undoes it). */
+    fun setNoSpendToday(noSpend: Boolean) {
+        viewModelScope.launch {
+            repository.setNoSpendDay(BudgetLogic.todayISO(), noSpend)
+        }
+    }
+
     // Daily reminder
     fun setReminder(enabled: Boolean, hour: Int, minute: Int) {
         viewModelScope.launch {

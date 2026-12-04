@@ -31,6 +31,7 @@ data class BudgetPrefsSnapshot(
     val level: Int = 1,
     val theme: ThemeName = ThemeName.Dark,
     val unlockedAchievements: Set<String> = emptySet(),
+    val noSpendDays: Set<String> = emptySet(),
     val reminderEnabled: Boolean = false,
     val reminderHour: Int = 20,
     val reminderMinute: Int = 0
@@ -48,6 +49,7 @@ class BudgetPreferences(private val context: Context) {
         val LEVEL = intPreferencesKey("level")
         val THEME = stringPreferencesKey("theme")
         val UNLOCKED_ACHIEVEMENTS = stringSetPreferencesKey("unlocked_achievements")
+        val NO_SPEND_DAYS = stringSetPreferencesKey("no_spend_days")
         val REMINDER_ENABLED = booleanPreferencesKey("reminder_enabled")
         val REMINDER_HOUR = intPreferencesKey("reminder_hour")
         val REMINDER_MINUTE = intPreferencesKey("reminder_minute")
@@ -70,6 +72,7 @@ class BudgetPreferences(private val context: Context) {
             prefs[Keys.THEME] ?: ThemeName.Dark.displayName
         ),
         unlockedAchievements = prefs[Keys.UNLOCKED_ACHIEVEMENTS] ?: emptySet(),
+        noSpendDays = prefs[Keys.NO_SPEND_DAYS] ?: emptySet(),
         reminderEnabled = prefs[Keys.REMINDER_ENABLED] ?: false,
         reminderHour = (prefs[Keys.REMINDER_HOUR] ?: 20).coerceIn(0, 23),
         reminderMinute = (prefs[Keys.REMINDER_MINUTE] ?: 0).coerceIn(0, 59)
@@ -93,6 +96,7 @@ class BudgetPreferences(private val context: Context) {
             prefs[Keys.LEVEL] = next.level.coerceAtLeast(1)
             prefs[Keys.THEME] = next.theme.displayName
             prefs[Keys.UNLOCKED_ACHIEVEMENTS] = next.unlockedAchievements
+            prefs[Keys.NO_SPEND_DAYS] = next.noSpendDays
             prefs[Keys.REMINDER_ENABLED] = next.reminderEnabled
             prefs[Keys.REMINDER_HOUR] = next.reminderHour.coerceIn(0, 23)
             prefs[Keys.REMINDER_MINUTE] = next.reminderMinute.coerceIn(0, 59)

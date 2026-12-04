@@ -8,7 +8,7 @@ A native Android budgeting app built with **Kotlin & Jetpack Compose** for stude
 - **Expense Tracking**: Log expenses with description, amount (₱), category, and **Need / Want** tags; search, category filters and sorting, tap any expense to edit or delete it.
 - **Budget Management**: Weekly, Monthly, or Yearly periods with prorated budget tracking (real month and year lengths), plus **Basic** and **Advanced** (Needs vs. Wants pools) modes.
 - **Savings & XP Gamification**: Savings goal progress, named sub-goals you can claim, XP bar (+1 XP per ₱10 saved, min +5 XP on deposits of ₱10 or more), withdrawal XP penalties, a Rank Road of 10 Saver Ranks from *Broke Boy* to *Financial Legend*, and a level-up celebration. Your level is always visible in the top bar.
-- **Streaks & Achievements**: A daily logging streak on Home, plus 11 achievements (streaks, savings milestones, a budget-friendly week, claiming a goal) that award bonus XP once each.
+- **Streaks & Achievements**: A daily logging streak on Home (with a "No spend today" button for days you spend nothing), plus 12 achievements (streaks, no-spend days, savings milestones, a budget-friendly week, claiming a goal) that award bonus XP once each.
 - **Daily Reminder**: Optional evening notification (time is configurable) that only fires if you haven't logged anything that day.
 - **Home-screen Widget**: Shows today's safe-to-spend amount, your level and streak.
 - **Insights**: 30-day daily spending chart, Needs vs Wants split and per-category breakdown, on the Expenses tab.

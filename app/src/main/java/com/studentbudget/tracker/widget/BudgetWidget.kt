@@ -107,8 +107,8 @@ class BudgetWidget : GlanceAppWidget() {
             rankEmoji = rankEmoji(state.level),
             xpFraction = xp.fraction,
             xpLabel = if (xp.isMaxRank) "MAX" else "${xp.currentLevelXP}/${xp.neededXP} XP",
-            streak = Gamification.loggingStreak(state.expenses),
-            loggedToday = Gamification.loggedOn(state.expenses, LocalDate.now())
+            streak = Gamification.loggingStreak(state.expenses, noSpendDays = state.noSpendDays),
+            loggedToday = Gamification.loggedOn(state.expenses, LocalDate.now(), state.noSpendDays)
         )
     }
 

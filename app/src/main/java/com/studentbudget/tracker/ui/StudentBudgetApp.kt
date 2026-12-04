@@ -354,7 +354,8 @@ fun StudentBudgetApp(
                                 onOpenExpenses = { navigateToPrimary(AppRoute.Expenses) },
                                 onAddExpense = viewModel::addExpense,
                                 onSetBudgetConfig = viewModel::setBudgetConfig,
-                                onSetTrackingMode = viewModel::setTrackingMode
+                                onSetTrackingMode = viewModel::setTrackingMode,
+                                onSetNoSpendToday = viewModel::setNoSpendToday
                             )
                         }
                         composable<AppRoute.Expenses> {

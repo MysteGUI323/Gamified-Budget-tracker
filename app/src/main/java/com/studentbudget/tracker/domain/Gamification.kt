@@ -14,7 +14,8 @@ data class PlayerStats(
     val underBudgetLastWeek: Boolean,
     val currentSavings: Double,
     val goalsClaimed: Int,
-    val level: Int
+    val level: Int,
+    val noSpendDays: Int = 0
 )
 
 data class Achievement(
@@ -44,23 +45,34 @@ object Gamification {
         Achievement("saved_1000", "💰", "First ₱1,000", "Have ₱1,000 in savings.", 50) { it.currentSavings >= 1000.0 },
         Achievement("saved_10000", "🏦", "Big Saver", "Have ₱10,000 in savings.", 150) { it.currentSavings >= 10000.0 },
         Achievement("goal_claimed", "🎁", "Goal Getter", "Claim a savings goal.", 40) { it.goalsClaimed >= 1 },
+        Achievement("no_spend_3", "🧘", "Zero Hero", "Have 3 no-spend days.", 30) { it.noSpendDays >= 3 },
         Achievement("level_5", "⭐", "Halfway Hero", "Reach level 5.", 25) { it.level >= 5 }
     )
 
     fun achievementById(id: String): Achievement? = ACHIEVEMENTS.firstOrNull { it.id == id }
 
-    fun loggedOn(expenses: List<Expense>, day: LocalDate): Boolean {
+    /** True if [day] has an expense or was marked as a no-spend day. */
+    fun loggedOn(
+        expenses: List<Expense>,
+        day: LocalDate,
+        noSpendDays: Set<String> = emptySet()
+    ): Boolean {
         val iso = day.toString()
-        return expenses.any { it.date == iso }
+        return iso in noSpendDays || expenses.any { it.date == iso }
     }
 
     /**
-     * Consecutive days with at least one expense, counting back from today.
-     * If nothing is logged today yet, the streak counts from yesterday so it
-     * isn't lost until the day is over.
+     * Consecutive days with at least one expense or a no-spend mark, counting
+     * back from today. If nothing is logged today yet, the streak counts from
+     * yesterday so it isn't lost until the day is over.
      */
-    fun loggingStreak(expenses: List<Expense>, today: LocalDate = LocalDate.now()): Int {
+    fun loggingStreak(
+        expenses: List<Expense>,
+        today: LocalDate = LocalDate.now(),
+        noSpendDays: Set<String> = emptySet()
+    ): Int {
         val days = expenses.mapTo(HashSet()) { it.date }
+        days.addAll(noSpendDays)
         var cursor = if (today.toString() in days) today else today.minusDays(1)
         var streak = 0
         while (cursor.toString() in days) {
@@ -72,14 +84,14 @@ object Gamification {
 
     /**
      * True when spending over the 7 days before today stayed within the budget
-     * for those days, and expenses were logged on enough of them.
+     * for those days, and enough of them were logged (expenses or no-spend days).
      */
     fun underBudgetLastWeek(state: AppState, today: LocalDate = LocalDate.now()): Boolean {
         if (state.monthlyBudget <= 0.0) return false
         val window = (1L..7L).map { today.minusDays(it) }
         val windowIso = window.mapTo(HashSet()) { it.toString() }
         val inWindow = state.expenses.filter { it.date in windowIso }
-        val loggedDays = inWindow.mapTo(HashSet()) { it.date }.size
+        val loggedDays = (inWindow.mapTo(HashSet()) { it.date } + state.noSpendDays.filter { it in windowIso }).size
         if (loggedDays < UNDER_BUDGET_MIN_LOGGED_DAYS) return false
         val allowed = window.sumOf { day ->
             state.monthlyBudget / BudgetLogic.periodLengthDays(state.budgetPeriod, day).toDouble()
@@ -89,11 +101,12 @@ object Gamification {
 
     fun statsFor(state: AppState, today: LocalDate = LocalDate.now()): PlayerStats = PlayerStats(
         expenseCount = state.expenses.size,
-        streak = loggingStreak(state.expenses, today),
+        streak = loggingStreak(state.expenses, today, state.noSpendDays),
         underBudgetLastWeek = underBudgetLastWeek(state, today),
         currentSavings = state.currentSavings,
         goalsClaimed = state.savingsGoals.count { it.achieved },
-        level = state.level
+        level = state.level,
+        noSpendDays = state.noSpendDays.size
     )
 
     /** Achievements earned by [state] that aren't in [alreadyUnlocked] yet. */
