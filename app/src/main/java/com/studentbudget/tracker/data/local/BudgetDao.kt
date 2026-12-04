@@ -18,6 +18,9 @@ interface BudgetDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAllExpenses(expenses: List<ExpenseEntity>)
 
+    @Query("SELECT COUNT(*) FROM expenses WHERE date = :date")
+    suspend fun countExpensesOnDate(date: String): Int
+
     @Query("SELECT * FROM expenses WHERE id = :id")
     suspend fun getExpenseById(id: String): ExpenseEntity?
 

@@ -40,7 +40,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.studentbudget.tracker.domain.BudgetLogic
+import com.studentbudget.tracker.domain.Gamification
 import com.studentbudget.tracker.model.AppState
 import com.studentbudget.tracker.model.BudgetPeriod
 import com.studentbudget.tracker.model.Expense
@@ -62,6 +64,7 @@ import com.studentbudget.tracker.ui.components.budgetTextFieldColors
 import com.studentbudget.tracker.ui.components.filledButtonColors
 import com.studentbudget.tracker.ui.theme.BudgetTheme
 import com.studentbudget.tracker.ui.theme.JetBrainsMonoFamily
+import java.time.LocalDate
 import java.util.Locale
 import kotlin.math.floor
 import kotlin.math.max
@@ -161,6 +164,8 @@ fun HomeScreen(
             .map { it.value }
     }
     val xp = remember(state.totalXP, state.level) { XpProgress.from(state.totalXP, state.level) }
+    val streak = remember(state.expenses) { Gamification.loggingStreak(state.expenses) }
+    val loggedToday = remember(state.expenses) { Gamification.loggedOn(state.expenses, LocalDate.now()) }
     val elapsed = BudgetLogic.daysElapsed(period)
     val totalDays = BudgetLogic.periodLengthDays(period)
 
@@ -171,6 +176,35 @@ fun HomeScreen(
             subtitle = "Saved ${BudgetLogic.formatPeso(state.currentSavings)} of ${BudgetLogic.formatPeso(state.savingsGoal)}",
             onClick = onOpenSavings
         )
+    }
+
+    val streakCard: @Composable () -> Unit = {
+        ThemedCard(
+            contentPadding = PaddingValues(14.dp),
+            borderColor = if (streak > 0) colors.warning.copy(alpha = 0.5f) else colors.border,
+            modifier = Modifier.testTag("home_streak_card")
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(text = if (streak > 0) "🔥" else "🧊", fontSize = 28.sp)
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (streak == 1) "1-day streak" else "$streak-day streak",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = colors.textPrimary
+                    )
+                    Text(
+                        text = when {
+                            loggedToday -> "Logged today ✓ See you tomorrow!"
+                            streak > 0 -> "Log an expense today to keep it going."
+                            else -> "Log an expense to start a streak."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (loggedToday) colors.success else colors.textSecondary
+                    )
+                }
+            }
+        }
     }
 
     val budgetCard: @Composable () -> Unit = {
@@ -321,6 +355,7 @@ fun HomeScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     playerCard()
+                    streakCard()
                     budgetCard()
                     addButton()
                     poolsSection()
@@ -335,6 +370,7 @@ fun HomeScreen(
             }
         } else {
             playerCard()
+            streakCard()
             budgetCard()
             addButton()
             poolsSection()

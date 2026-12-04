@@ -2,6 +2,8 @@ package com.studentbudget.tracker
 
 import com.studentbudget.tracker.domain.AdvisorLogic
 import com.studentbudget.tracker.domain.BudgetLogic
+import com.studentbudget.tracker.domain.Gamification
+import com.studentbudget.tracker.domain.ReminderLogic
 import com.studentbudget.tracker.domain.MarkdownBlock
 import com.studentbudget.tracker.domain.InlineToken
 import com.studentbudget.tracker.domain.SaveFileCodec
@@ -18,6 +20,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
+import java.time.LocalDateTime
 
 class BudgetLogicTest {
     @Test
@@ -262,5 +265,75 @@ class BudgetLogicTest {
         assertEquals(ThemeName.DarkAmoled, ThemeName.fromStringOrDark("dark amoled"))
         assertEquals(ThemeName.Dark, SaveFileCodec.parse("THEME=Forest Green\n").theme)
         assertEquals(ThemeName.Light, SaveFileCodec.parse("THEME=Light\n").theme)
+    }
+
+    private fun exp(date: String, amount: Double = 50.0) =
+        BudgetLogic.createExpense("x", amount, ExpenseCategory.Food, NeedWant.Need, date)
+
+    @Test
+    fun loggingStreakCountsConsecutiveDays() {
+        val today = LocalDate.of(2026, 12, 5)
+        assertEquals(0, Gamification.loggingStreak(emptyList(), today))
+        // Logged today and the 2 days before, gap on Dec 2
+        val withToday = listOf(exp("2026-12-05"), exp("2026-12-04"), exp("2026-12-03"), exp("2026-12-01"))
+        assertEquals(3, Gamification.loggingStreak(withToday, today))
+        // Nothing today yet: streak still counts from yesterday
+        val noToday = listOf(exp("2026-12-04"), exp("2026-12-03"))
+        assertEquals(2, Gamification.loggingStreak(noToday, today))
+        // Last log 2 days ago: streak is broken
+        assertEquals(0, Gamification.loggingStreak(listOf(exp("2026-12-03")), today))
+        // Several expenses on one day count once
+        assertEquals(1, Gamification.loggingStreak(listOf(exp("2026-12-05"), exp("2026-12-05")), today))
+    }
+
+    @Test
+    fun underBudgetWeekNeedsEnoughLoggedDaysAndLowSpending() {
+        val today = LocalDate.of(2026, 11, 10) // 30-day month, P3000 budget -> P100/day, P700 for the week
+        val base = AppState(monthlyBudget = 3000.0, budgetPeriod = BudgetPeriod.Monthly)
+        val fourDays = listOf("2026-11-09", "2026-11-08", "2026-11-07", "2026-11-06").map { exp(it, 100.0) }
+        assertTrue(Gamification.underBudgetLastWeek(base.copy(expenses = fourDays), today))
+        // Only 3 logged days
+        assertFalse(Gamification.underBudgetLastWeek(base.copy(expenses = fourDays.take(3)), today))
+        // Over budget: P800 > P700
+        val overspent = fourDays + exp("2026-11-05", 400.0)
+        assertFalse(Gamification.underBudgetLastWeek(base.copy(expenses = overspent), today))
+        // Today's spending doesn't count toward the past week
+        val withToday = fourDays + exp("2026-11-10", 5000.0)
+        assertTrue(Gamification.underBudgetLastWeek(base.copy(expenses = withToday), today))
+    }
+
+    @Test
+    fun achievementsUnlockOnceAndOnlyWhenEarned() {
+        val today = LocalDate.of(2026, 12, 5)
+        val fresh = AppState()
+        assertTrue(Gamification.newlyEarned(fresh, emptySet(), today).isEmpty())
+
+        val state = AppState(
+            expenses = listOf(exp("2026-12-05"), exp("2026-12-04"), exp("2026-12-03")),
+            currentSavings = 1500.0,
+            level = 5
+        )
+        val earnedIds = Gamification.newlyEarned(state, emptySet(), today).map { it.id }.toSet()
+        assertEquals(setOf("first_expense", "streak_3", "saved_1000", "level_5"), earnedIds)
+
+        // Already unlocked ones aren't returned again
+        assertTrue(Gamification.newlyEarned(state, earnedIds, today).isEmpty())
+
+        // Every achievement has a unique id and positive reward
+        val ids = Gamification.ACHIEVEMENTS.map { it.id }
+        assertEquals(ids.size, ids.toSet().size)
+        assertTrue(Gamification.ACHIEVEMENTS.all { it.xpReward > 0 })
+    }
+
+    @Test
+    fun reminderDelayTargetsNextOccurrence() {
+        val evening = LocalDateTime.of(2026, 12, 5, 18, 30)
+        assertEquals(90L * 60 * 1000, ReminderLogic.millisUntilNext(20, 0, evening))
+        // Time already passed today -> tomorrow
+        val late = LocalDateTime.of(2026, 12, 5, 21, 0)
+        assertEquals(23L * 60 * 60 * 1000, ReminderLogic.millisUntilNext(20, 0, late))
+        // Exactly at the time -> tomorrow, not 0
+        val exact = LocalDateTime.of(2026, 12, 5, 20, 0)
+        assertEquals(24L * 60 * 60 * 1000, ReminderLogic.millisUntilNext(20, 0, exact))
     }
 }

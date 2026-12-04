@@ -10,4 +10,8 @@
     <string name="cd_settings">Open Settings</string>
     <string name="cd_back">Navigate Back</string>
     <string name="cd_brand_icon">Student Budget Tracker emblem</string>
+    <string name="reminder_channel_name">Daily reminder</string>
+    <string name="reminder_channel_description">A daily nudge to log your spending</string>
+    <string name="widget_name">Safe to spend</string>
+    <string name="widget_description">Today\'s safe-to-spend amount, your level and streak</string>
 </resources>

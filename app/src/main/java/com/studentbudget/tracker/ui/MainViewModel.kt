@@ -11,7 +11,10 @@ import com.studentbudget.tracker.data.local.BudgetPreferences
 import com.studentbudget.tracker.data.local.ExpenseEntity
 import com.studentbudget.tracker.data.repository.BudgetRepository
 import com.studentbudget.tracker.domain.AdvisorLogic
+import com.studentbudget.tracker.data.reminder.DailyReminder
 import com.studentbudget.tracker.domain.BudgetLogic
+import com.studentbudget.tracker.domain.Gamification
+import com.studentbudget.tracker.widget.BudgetWidget
 import com.studentbudget.tracker.domain.SaveFileCodec
 import com.studentbudget.tracker.model.AppState
 import com.studentbudget.tracker.model.BudgetPeriod
@@ -25,11 +28,14 @@ import com.studentbudget.tracker.model.ThemeName
 import com.studentbudget.tracker.model.TrackingMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -97,6 +103,42 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _levelFlash = MutableStateFlow(false)
     val levelFlash: StateFlow<Boolean> = _levelFlash.asStateFlow()
 
+    /** One-off snackbar messages (achievement unlocks). Buffered until the UI collects them. */
+    private val _messages = Channel<String>(Channel.BUFFERED)
+    val messages: Flow<String> = _messages.receiveAsFlow()
+
+    private suspend fun checkAchievements(state: AppState) {
+        val earned = Gamification.newlyEarned(state, state.unlockedAchievements)
+        if (earned.isEmpty()) return
+        val result = repository.unlockAchievements(earned)
+        if (result.unlocked.isEmpty()) return
+        val totalXp = result.unlocked.sumOf { it.xpReward }
+        val message = if (result.unlocked.size == 1) {
+            val a = result.unlocked.first()
+            "${a.emoji} Achievement unlocked: ${a.title} (+${a.xpReward} XP)"
+        } else {
+            "🏅 ${result.unlocked.size} achievements unlocked! +$totalXp XP"
+        }
+        _messages.trySend(message)
+        if (result.leveledUp) {
+            triggerLevelFlash()
+            _levelUpCelebration.value = result.newLevel
+        }
+    }
+
+    // Daily reminder
+    fun setReminder(enabled: Boolean, hour: Int, minute: Int) {
+        viewModelScope.launch {
+            repository.setReminder(enabled, hour, minute)
+            val context = getApplication<Application>()
+            if (enabled) {
+                DailyReminder.schedule(context, hour, minute)
+            } else {
+                DailyReminder.cancel(context)
+            }
+        }
+    }
+
     /** The last deleted expense, while its Undo snackbar is showing. */
     private val _deletedExpense = MutableStateFlow<Expense?>(null)
     val deletedExpense: StateFlow<Expense?> = _deletedExpense.asStateFlow()
@@ -105,6 +147,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Holds the new level while the level-up celebration is showing. */
     private val _levelUpCelebration = MutableStateFlow<Int?>(null)
     val levelUpCelebration: StateFlow<Int?> = _levelUpCelebration.asStateFlow()
+
+    // Declared after every property above, so they are all initialized first.
+    init {
+        // React to every data change: unlock achievements and refresh the home-screen widget.
+        viewModelScope.launch {
+            repository.appStateFlow.collect { state ->
+                checkAchievements(state)
+                BudgetWidget.refresh(getApplication<Application>())
+            }
+        }
+    }
 
     // Expenses
     fun addExpense(

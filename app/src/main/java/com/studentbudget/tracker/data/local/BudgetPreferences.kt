@@ -3,10 +3,12 @@ package com.studentbudget.tracker.data.local
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.studentbudget.tracker.model.BudgetPeriod
 import com.studentbudget.tracker.model.ThemeName
@@ -27,7 +29,11 @@ data class BudgetPrefsSnapshot(
     val currentSavings: Double = 0.0,
     val totalXP: Int = 0,
     val level: Int = 1,
-    val theme: ThemeName = ThemeName.Dark
+    val theme: ThemeName = ThemeName.Dark,
+    val unlockedAchievements: Set<String> = emptySet(),
+    val reminderEnabled: Boolean = false,
+    val reminderHour: Int = 20,
+    val reminderMinute: Int = 0
 )
 
 class BudgetPreferences(private val context: Context) {
@@ -41,47 +47,41 @@ class BudgetPreferences(private val context: Context) {
         val TOTAL_XP = intPreferencesKey("total_xp")
         val LEVEL = intPreferencesKey("level")
         val THEME = stringPreferencesKey("theme")
+        val UNLOCKED_ACHIEVEMENTS = stringSetPreferencesKey("unlocked_achievements")
+        val REMINDER_ENABLED = booleanPreferencesKey("reminder_enabled")
+        val REMINDER_HOUR = intPreferencesKey("reminder_hour")
+        val REMINDER_MINUTE = intPreferencesKey("reminder_minute")
     }
 
+    private fun readSnapshot(prefs: Preferences): BudgetPrefsSnapshot = BudgetPrefsSnapshot(
+        budgetPeriod = BudgetPeriod.fromStringOrMonthly(
+            prefs[Keys.BUDGET_PERIOD] ?: BudgetPeriod.Monthly.label
+        ),
+        monthlyBudget = prefs[Keys.MONTHLY_BUDGET] ?: 5000.0,
+        needsPercent = (prefs[Keys.NEEDS_PERCENT] ?: 50.0).coerceIn(0.0, 100.0),
+        trackingMode = TrackingMode.fromStringOrBasic(
+            prefs[Keys.TRACKING_MODE] ?: TrackingMode.Basic.label
+        ),
+        savingsGoal = prefs[Keys.SAVINGS_GOAL] ?: 1000.0,
+        currentSavings = prefs[Keys.CURRENT_SAVINGS] ?: 0.0,
+        totalXP = (prefs[Keys.TOTAL_XP] ?: 0).coerceAtLeast(0),
+        level = (prefs[Keys.LEVEL] ?: 1).coerceAtLeast(1),
+        theme = ThemeName.fromStringOrDark(
+            prefs[Keys.THEME] ?: ThemeName.Dark.displayName
+        ),
+        unlockedAchievements = prefs[Keys.UNLOCKED_ACHIEVEMENTS] ?: emptySet(),
+        reminderEnabled = prefs[Keys.REMINDER_ENABLED] ?: false,
+        reminderHour = (prefs[Keys.REMINDER_HOUR] ?: 20).coerceIn(0, 23),
+        reminderMinute = (prefs[Keys.REMINDER_MINUTE] ?: 0).coerceIn(0, 59)
+    )
+
     val prefsFlow: Flow<BudgetPrefsSnapshot> = context.budgetDataStore.data.map { prefs ->
-        BudgetPrefsSnapshot(
-            budgetPeriod = BudgetPeriod.fromStringOrMonthly(
-                prefs[Keys.BUDGET_PERIOD] ?: BudgetPeriod.Monthly.label
-            ),
-            monthlyBudget = prefs[Keys.MONTHLY_BUDGET] ?: 5000.0,
-            needsPercent = (prefs[Keys.NEEDS_PERCENT] ?: 50.0).coerceIn(0.0, 100.0),
-            trackingMode = TrackingMode.fromStringOrBasic(
-                prefs[Keys.TRACKING_MODE] ?: TrackingMode.Basic.label
-            ),
-            savingsGoal = prefs[Keys.SAVINGS_GOAL] ?: 1000.0,
-            currentSavings = prefs[Keys.CURRENT_SAVINGS] ?: 0.0,
-            totalXP = (prefs[Keys.TOTAL_XP] ?: 0).coerceAtLeast(0),
-            level = (prefs[Keys.LEVEL] ?: 1).coerceAtLeast(1),
-            theme = ThemeName.fromStringOrDark(
-                prefs[Keys.THEME] ?: ThemeName.Dark.displayName
-            )
-        )
+        readSnapshot(prefs)
     }
 
     suspend fun update(transform: (BudgetPrefsSnapshot) -> BudgetPrefsSnapshot) {
         context.budgetDataStore.edit { prefs ->
-            val current = BudgetPrefsSnapshot(
-                budgetPeriod = BudgetPeriod.fromStringOrMonthly(
-                    prefs[Keys.BUDGET_PERIOD] ?: BudgetPeriod.Monthly.label
-                ),
-                monthlyBudget = prefs[Keys.MONTHLY_BUDGET] ?: 5000.0,
-                needsPercent = (prefs[Keys.NEEDS_PERCENT] ?: 50.0).coerceIn(0.0, 100.0),
-                trackingMode = TrackingMode.fromStringOrBasic(
-                    prefs[Keys.TRACKING_MODE] ?: TrackingMode.Basic.label
-                ),
-                savingsGoal = prefs[Keys.SAVINGS_GOAL] ?: 1000.0,
-                currentSavings = prefs[Keys.CURRENT_SAVINGS] ?: 0.0,
-                totalXP = (prefs[Keys.TOTAL_XP] ?: 0).coerceAtLeast(0),
-                level = (prefs[Keys.LEVEL] ?: 1).coerceAtLeast(1),
-                theme = ThemeName.fromStringOrDark(
-                    prefs[Keys.THEME] ?: ThemeName.Dark.displayName
-                )
-            )
+            val current = readSnapshot(prefs)
             val next = transform(current)
             prefs[Keys.BUDGET_PERIOD] = next.budgetPeriod.label
             prefs[Keys.MONTHLY_BUDGET] = next.monthlyBudget
@@ -92,6 +92,10 @@ class BudgetPreferences(private val context: Context) {
             prefs[Keys.TOTAL_XP] = next.totalXP.coerceAtLeast(0)
             prefs[Keys.LEVEL] = next.level.coerceAtLeast(1)
             prefs[Keys.THEME] = next.theme.displayName
+            prefs[Keys.UNLOCKED_ACHIEVEMENTS] = next.unlockedAchievements
+            prefs[Keys.REMINDER_ENABLED] = next.reminderEnabled
+            prefs[Keys.REMINDER_HOUR] = next.reminderHour.coerceIn(0, 23)
+            prefs[Keys.REMINDER_MINUTE] = next.reminderMinute.coerceIn(0, 59)
         }
     }
 }

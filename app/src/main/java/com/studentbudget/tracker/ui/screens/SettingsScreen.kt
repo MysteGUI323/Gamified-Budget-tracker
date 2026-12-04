@@ -1,5 +1,8 @@
 package com.studentbudget.tracker.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -23,11 +26,18 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,7 +53,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import com.studentbudget.tracker.BuildConfig
+import com.studentbudget.tracker.data.reminder.DailyReminder
 import com.studentbudget.tracker.model.AppState
 import com.studentbudget.tracker.model.ThemeName
 import com.studentbudget.tracker.ui.components.BudgetConfirmDialog
@@ -51,15 +63,24 @@ import com.studentbudget.tracker.ui.components.ConfirmVariant
 import com.studentbudget.tracker.ui.components.SectionHeader
 import com.studentbudget.tracker.ui.components.ThemedCard
 import com.studentbudget.tracker.ui.components.filledButtonColors
+import com.studentbudget.tracker.ui.components.onColorFor
 import com.studentbudget.tracker.ui.theme.BudgetPalettes
 import com.studentbudget.tracker.ui.theme.BudgetTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     currentTheme: ThemeName,
+    reminderEnabled: Boolean,
+    reminderHour: Int,
+    reminderMinute: Int,
+    onSetReminder: (Boolean, Int, Int) -> Unit,
     onBack: () -> Unit,
     onApplyTheme: (ThemeName) -> Unit,
     onSerializeSaveFile: () -> String,
@@ -139,6 +160,38 @@ fun SettingsScreen(
         }
     }
 
+    var timeDialogOpen by remember { mutableStateOf(false) }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            onSetReminder(true, reminderHour, reminderMinute)
+        } else {
+            showInfo(
+                "Notifications are off",
+                "Allow notifications for Student Budget Tracker in your phone's settings to get reminders."
+            )
+        }
+    }
+
+    fun enableReminder() {
+        val needsPermission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        if (needsPermission) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            onSetReminder(true, reminderHour, reminderMinute)
+            if (!DailyReminder.canPostNotifications(context)) {
+                showInfo(
+                    "Notifications are off",
+                    "The reminder is on, but notifications are blocked for this app. Turn them on in your phone's settings."
+                )
+            }
+        }
+    }
+
     fun confirmAndRun(message: String, doneMessage: String, action: () -> Unit) {
         dialogTitle = "Are you sure?"
         dialogMessage = message
@@ -168,6 +221,63 @@ fun SettingsScreen(
                     onClick = { onApplyTheme(theme) },
                     modifier = Modifier.weight(1f)
                 )
+            }
+        }
+
+        SectionHeader(title = "Reminders")
+        ThemedCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Daily reminder",
+                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = colors.textPrimary
+                    )
+                    Text(
+                        text = "A nudge on days you haven't logged anything yet.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textSecondary
+                    )
+                }
+                Spacer(modifier = Modifier.width(10.dp))
+                Switch(
+                    checked = reminderEnabled,
+                    onCheckedChange = { on ->
+                        if (on) enableReminder() else onSetReminder(false, reminderHour, reminderMinute)
+                    },
+                    colors = SwitchDefaults.colors(
+                        checkedTrackColor = colors.accent,
+                        checkedThumbColor = onColorFor(colors.accent),
+                        uncheckedTrackColor = colors.cardAlt,
+                        uncheckedBorderColor = colors.border
+                    ),
+                    modifier = Modifier.testTag("settings_reminder_switch")
+                )
+            }
+            if (reminderEnabled) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(colors.cardAlt)
+                        .clickable { timeDialogOpen = true }
+                        .padding(horizontal = 14.dp, vertical = 12.dp)
+                        .testTag("settings_reminder_time"),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "⏰  Remind me at ${formatTime(reminderHour, reminderMinute)}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textPrimary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = "Change",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.accent
+                    )
+                }
             }
         }
 
@@ -263,6 +373,37 @@ fun SettingsScreen(
         )
     }
 
+    if (timeDialogOpen) {
+        val timeState = rememberTimePickerState(
+            initialHour = reminderHour,
+            initialMinute = reminderMinute,
+            is24Hour = false
+        )
+        AlertDialog(
+            onDismissRequest = { timeDialogOpen = false },
+            containerColor = colors.card,
+            shape = RoundedCornerShape(24.dp),
+            title = { Text("Reminder time", style = MaterialTheme.typography.titleLarge, color = colors.textPrimary) },
+            text = { TimePicker(state = timeState) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onSetReminder(true, timeState.hour, timeState.minute)
+                        timeDialogOpen = false
+                    },
+                    modifier = Modifier.testTag("reminder_time_save_button")
+                ) {
+                    Text("Save", color = colors.accent)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { timeDialogOpen = false }) {
+                    Text("Cancel", color = colors.textSecondary)
+                }
+            }
+        )
+    }
+
     BudgetConfirmDialog(
         open = dialogOpen,
         title = dialogTitle,
@@ -274,6 +415,10 @@ fun SettingsScreen(
         onDismiss = { dialogOpen = false }
     )
 }
+
+private fun formatTime(hour: Int, minute: Int): String =
+    LocalTime.of(hour.coerceIn(0, 23), minute.coerceIn(0, 59))
+        .format(DateTimeFormatter.ofPattern("h:mm a", Locale.US))
 
 @Composable
 private fun ThemeOption(

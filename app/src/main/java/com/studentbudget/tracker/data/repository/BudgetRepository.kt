@@ -5,6 +5,7 @@ import com.studentbudget.tracker.data.local.BudgetPreferences
 import com.studentbudget.tracker.data.local.ChatMessageEntity
 import com.studentbudget.tracker.data.local.ExpenseEntity
 import com.studentbudget.tracker.data.local.SavingsGoalEntity
+import com.studentbudget.tracker.domain.Achievement
 import com.studentbudget.tracker.domain.BudgetLogic
 import com.studentbudget.tracker.model.AppState
 import com.studentbudget.tracker.model.BudgetPeriod
@@ -43,7 +44,11 @@ class BudgetRepository(
             savingsGoals = goalEntities.map { it.toDomain() },
             totalXP = snapshot.totalXP,
             level = snapshot.level,
-            theme = snapshot.theme
+            theme = snapshot.theme,
+            unlockedAchievements = snapshot.unlockedAchievements,
+            reminderEnabled = snapshot.reminderEnabled,
+            reminderHour = snapshot.reminderHour,
+            reminderMinute = snapshot.reminderMinute
         )
     }
 
@@ -169,6 +174,45 @@ class BudgetRepository(
         )
     }
 
+    data class AchievementUnlock(
+        val unlocked: List<Achievement>,
+        val leveledUp: Boolean,
+        val newLevel: Int
+    )
+
+    /**
+     * Marks [earned] achievements as unlocked and adds their XP, once each.
+     * Runs as one DataStore edit, so an achievement can never pay out twice.
+     */
+    suspend fun unlockAchievements(earned: List<Achievement>): AchievementUnlock {
+        var added: List<Achievement> = emptyList()
+        var oldLevel = 1
+        var newLevel = 1
+        prefs.update { cur ->
+            added = earned.filter { it.id !in cur.unlockedAchievements }
+            oldLevel = cur.level
+            newLevel = cur.level
+            if (added.isEmpty()) {
+                cur
+            } else {
+                val xp = cur.totalXP + added.sumOf { it.xpReward }
+                newLevel = BudgetLogic.computeLevelFromXP(xp)
+                cur.copy(
+                    unlockedAchievements = cur.unlockedAchievements + added.map { it.id },
+                    totalXP = xp,
+                    level = newLevel
+                )
+            }
+        }
+        return AchievementUnlock(added, newLevel > oldLevel, newLevel)
+    }
+
+    suspend fun setReminder(enabled: Boolean, hour: Int, minute: Int) {
+        prefs.update { it.copy(reminderEnabled = enabled, reminderHour = hour, reminderMinute = minute) }
+    }
+
+    suspend fun hasExpenseOn(date: String): Boolean = dao.countExpensesOnDate(date) > 0
+
     suspend fun setTheme(theme: ThemeName) {
         prefs.update { it.copy(theme = theme) }
     }
@@ -240,7 +284,8 @@ class BudgetRepository(
                 currentSavings = 0.0,
                 totalXP = 0,
                 level = 1,
-                theme = cur.theme
+                theme = cur.theme,
+                unlockedAchievements = emptySet()
             )
         }
     }

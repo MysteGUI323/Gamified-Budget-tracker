@@ -41,13 +41,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.studentbudget.tracker.domain.Achievement
 import com.studentbudget.tracker.domain.BudgetLogic
+import com.studentbudget.tracker.domain.Gamification
 import com.studentbudget.tracker.model.SavingsGoal
 import com.studentbudget.tracker.ui.SavingsToast
 import com.studentbudget.tracker.ui.SavingsToastVariant
@@ -76,6 +80,7 @@ fun SavingsScreen(
     savingsGoals: List<SavingsGoal>,
     totalXP: Int,
     level: Int,
+    unlockedAchievements: Set<String>,
     savingsToast: SavingsToast?,
     levelFlash: Boolean,
     isWideScreen: Boolean,
@@ -330,6 +335,26 @@ fun SavingsScreen(
         }
     }
 
+    val achievementsSection: @Composable () -> Unit = {
+        val unlockedCount = Gamification.ACHIEVEMENTS.count { it.id in unlockedAchievements }
+        SectionHeader(title = "Achievements · $unlockedCount/${Gamification.ACHIEVEMENTS.size}")
+        ThemedCard(contentPadding = PaddingValues(12.dp), modifier = Modifier.testTag("achievements_card")) {
+            Gamification.ACHIEVEMENTS.chunked(2).forEachIndexed { index, pair ->
+                if (index > 0) Spacer(modifier = Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    pair.forEach { achievement ->
+                        AchievementTile(
+                            achievement = achievement,
+                            unlocked = achievement.id in unlockedAchievements,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
+                }
+            }
+        }
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -352,12 +377,14 @@ fun SavingsScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     goalsSection()
+                    achievementsSection()
                 }
             }
         } else {
             playerSection()
             savingsCard()
             goalsSection()
+            achievementsSection()
         }
         Spacer(modifier = Modifier.height(8.dp))
     }
@@ -399,6 +426,50 @@ fun SavingsScreen(
         onConfirm = dialogAction,
         onDismiss = { dialogOpen = false }
     )
+}
+
+@Composable
+private fun AchievementTile(
+    achievement: Achievement,
+    unlocked: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val colors = BudgetTheme.colors
+    Surface(
+        color = if (unlocked) colors.xp.copy(alpha = 0.12f) else colors.cardAlt,
+        shape = RoundedCornerShape(14.dp),
+        border = if (unlocked) BorderStroke(1.dp, colors.xp.copy(alpha = 0.5f)) else null,
+        modifier = modifier.testTag("achievement_${achievement.id}")
+    ) {
+        Column(
+            modifier = Modifier
+                .padding(10.dp)
+                .alpha(if (unlocked) 1f else 0.55f)
+        ) {
+            Text(text = if (unlocked) achievement.emoji else "🔒", fontSize = 24.sp)
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = achievement.title,
+                style = MaterialTheme.typography.labelLarge,
+                color = colors.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = achievement.description,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textSecondary,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = if (unlocked) "✓ Unlocked" else "+${achievement.xpReward} XP",
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                color = if (unlocked) colors.success else colors.xp
+            )
+        }
+    }
 }
 
 /** Horizontal strip of every rank, with locked ranks greyed out. */

@@ -143,6 +143,12 @@ fun StudentBudgetApp(
     val deletedExpense by viewModel.deletedExpense.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
+    LaunchedEffect(Unit) {
+        viewModel.messages.collect { message ->
+            snackbarHostState.showSnackbar(message = message, duration = SnackbarDuration.Short)
+        }
+    }
+
     LaunchedEffect(deletedExpense) {
         val expense = deletedExpense ?: return@LaunchedEffect
         val result = snackbarHostState.showSnackbar(
@@ -368,6 +374,7 @@ fun StudentBudgetApp(
                                 savingsGoals = appState.savingsGoals,
                                 totalXP = appState.totalXP,
                                 level = appState.level,
+                                unlockedAchievements = appState.unlockedAchievements,
                                 savingsToast = savingsToast,
                                 levelFlash = levelFlash,
                                 isWideScreen = isWideScreen,
@@ -397,6 +404,10 @@ fun StudentBudgetApp(
                         composable<AppRoute.Settings> {
                             SettingsScreen(
                                 currentTheme = appState.theme,
+                                reminderEnabled = appState.reminderEnabled,
+                                reminderHour = appState.reminderHour,
+                                reminderMinute = appState.reminderMinute,
+                                onSetReminder = viewModel::setReminder,
                                 onBack = { navController.popBackStack() },
                                 onApplyTheme = viewModel::applyTheme,
                                 onSerializeSaveFile = viewModel::serializeSaveFile,

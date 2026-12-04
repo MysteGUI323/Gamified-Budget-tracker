@@ -123,7 +123,11 @@ data class AppState(
     val savingsGoals: List<SavingsGoal> = emptyList(),
     val totalXP: Int = 0,
     val level: Int = 1,
-    val theme: ThemeName = ThemeName.Dark
+    val theme: ThemeName = ThemeName.Dark,
+    val unlockedAchievements: Set<String> = emptySet(),
+    val reminderEnabled: Boolean = false,
+    val reminderHour: Int = 20,
+    val reminderMinute: Int = 0
 )
 
 data class DailySpendingPoint(
