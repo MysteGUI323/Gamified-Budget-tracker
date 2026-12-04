@@ -172,7 +172,7 @@ fun SavingsScreen(
                     color = colors.warning
                 )
                 Text(
-                    text = "+1 XP / ₱10 saved • Min +5 XP",
+                    text = "+1 XP / ₱10 saved • Min +5 XP on deposits of ₱10+",
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.textSecondary
                 )

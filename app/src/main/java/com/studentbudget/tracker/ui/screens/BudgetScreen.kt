@@ -134,7 +134,7 @@ fun BudgetScreen(
     }
 
     val elapsed = BudgetLogic.daysElapsed(budgetPeriod)
-    val totalDays = budgetPeriod.days
+    val totalDays = BudgetLogic.periodLengthDays(budgetPeriod)
     val dailyRate = if (totalDays > 0) budget / totalDays.toDouble() else 0.0
 
     val prorated = BudgetLogic.getProratedBudget(budget, budgetPeriod)
@@ -157,7 +157,7 @@ fun BudgetScreen(
     val wantsPct = if (wantsProrated > 0.0) floor((wantsSpent / wantsProrated) * 100.0).toInt() else 0
 
     val hintElapsed = BudgetLogic.daysElapsed(selectedPeriod)
-    val hintTotalDays = selectedPeriod.days
+    val hintTotalDays = BudgetLogic.periodLengthDays(selectedPeriod)
 
     fun submitBudget() {
         val parsedBudget = budgetInput.trim().toDoubleOrNull()

@@ -193,7 +193,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } else {
                 showSavingsToast(
                     SavingsToast(
-                        message = "⚡ +${result.xpEarned} XP earned!",
+                        message = if (result.xpEarned > 0) {
+                            "⚡ +${result.xpEarned} XP earned!"
+                        } else {
+                            "💰 Saved! Deposit ₱10 or more to earn XP."
+                        },
                         variant = SavingsToastVariant.XP
                     )
                 )

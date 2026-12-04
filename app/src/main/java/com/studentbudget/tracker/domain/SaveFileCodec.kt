@@ -156,6 +156,9 @@ object SaveFileCodec {
             }
         }
 
+        // LEVEL in the file is ignored: always derive it from XP so the two can't disagree.
+        level = BudgetLogic.computeLevelFromXP(totalXP)
+
         return AppState(
             budgetPeriod = budgetPeriod,
             monthlyBudget = monthlyBudget,

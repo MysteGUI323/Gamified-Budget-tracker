@@ -61,7 +61,20 @@ object BudgetLogic {
         return start.format(isoFormatter)
     }
 
-    fun calcXPForAmount(amount: Double): Int = max(5, floor(amount / 10.0).toInt())
+    /** Deposits below this amount earn no XP (prevents deposit/withdraw XP farming). */
+    const val MIN_XP_DEPOSIT = 10.0
+
+    fun calcXPForAmount(amount: Double): Int =
+        if (amount < MIN_XP_DEPOSIT) 0 else max(5, floor(amount / 10.0).toInt())
+
+    /** Real length of the current period: 7, 28-31, or 365-366 days. */
+    fun periodLengthDays(period: BudgetPeriod, now: LocalDate = LocalDate.now()): Int {
+        return when (period) {
+            BudgetPeriod.Weekly -> 7
+            BudgetPeriod.Monthly -> now.lengthOfMonth()
+            BudgetPeriod.Yearly -> now.lengthOfYear()
+        }
+    }
 
     fun xpAtLevelStart(level: Int): Int {
         var sum = 0
@@ -96,7 +109,8 @@ object BudgetLogic {
     ): Double {
         if (budget <= 0.0) return 0.0
         val elapsed = max(1, daysElapsed(period, now))
-        return (budget / period.days.toDouble()) * elapsed.toDouble()
+        val length = periodLengthDays(period, now)
+        return (budget / length.toDouble()) * min(elapsed, length).toDouble()
     }
 
     fun getDailyAllowance(
@@ -105,7 +119,8 @@ object BudgetLogic {
         period: BudgetPeriod,
         now: LocalDate = LocalDate.now()
     ): Double {
-        val daysLeft = period.days - daysElapsed(period, now)
+        // Days left including today, so the last day of the period still gets an allowance.
+        val daysLeft = periodLengthDays(period, now) - daysElapsed(period, now) + 1
         if (daysLeft <= 0) return 0.0
         val remaining = budget - spent
         return max(remaining / daysLeft.toDouble(), 0.0)

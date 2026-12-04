@@ -28,7 +28,8 @@ class BudgetLogicTest {
         assertEquals(26, BudgetLogic.daysElapsed(BudgetPeriod.Monthly, sampleDate))
 
         assertEquals(400.0, BudgetLogic.getProratedBudget(700.0, BudgetPeriod.Weekly, sampleDate), 0.01)
-        assertEquals(150.0, BudgetLogic.getDailyAllowance(700.0, 250.0, BudgetPeriod.Weekly, sampleDate), 0.01)
+        // Thursday: 4 days left including today -> (700 - 250) / 4
+        assertEquals(112.5, BudgetLogic.getDailyAllowance(700.0, 250.0, BudgetPeriod.Weekly, sampleDate), 0.01)
         assertEquals(0.0, BudgetLogic.getDailyAllowance(700.0, 900.0, BudgetPeriod.Weekly, sampleDate), 0.01)
         assertEquals(0.0, BudgetLogic.getProratedBudget(0.0, BudgetPeriod.Monthly, sampleDate), 0.01)
     }
@@ -186,5 +187,71 @@ class BudgetLogicTest {
         val ul = blocks[2] as MarkdownBlock.UnorderedList
         assertTrue(ul.items[0].any { it is InlineToken.Link && it.href == "https://example.com/lunch" })
         assertFalse(ul.items[1].any { it is InlineToken.Link })
+    }
+
+    @Test
+    fun smallDepositsEarnNoXpSoDepositWithdrawCannotFarm() {
+        assertEquals(0, BudgetLogic.calcXPForAmount(1.0))
+        assertEquals(0, BudgetLogic.calcXPForAmount(9.99))
+        assertEquals(5, BudgetLogic.calcXPForAmount(10.0))
+
+        var state = AppState()
+        repeat(20) {
+            state = BudgetLogic.applyDepositSavings(state, 1.0).nextState
+            state = BudgetLogic.applyWithdrawSavings(state, 1.0).nextState
+        }
+        assertEquals(0, state.totalXP)
+
+        var state2 = AppState()
+        repeat(20) {
+            state2 = BudgetLogic.applyDepositSavings(state2, 10.0).nextState
+            state2 = BudgetLogic.applyWithdrawSavings(state2, 10.0).nextState
+        }
+        assertEquals(0, state2.totalXP)
+    }
+
+    @Test
+    fun monthlyAndYearlyUseRealPeriodLength() {
+        val jan31 = LocalDate.of(2026, 1, 31)
+        assertEquals(31, BudgetLogic.periodLengthDays(BudgetPeriod.Monthly, jan31))
+        assertEquals(5000.0, BudgetLogic.getProratedBudget(5000.0, BudgetPeriod.Monthly, jan31), 0.01)
+        // Last day still has an allowance: everything that is left
+        assertEquals(1000.0, BudgetLogic.getDailyAllowance(5000.0, 4000.0, BudgetPeriod.Monthly, jan31), 0.01)
+
+        val feb28 = LocalDate.of(2026, 2, 28)
+        assertEquals(28, BudgetLogic.periodLengthDays(BudgetPeriod.Monthly, feb28))
+        assertEquals(2800.0, BudgetLogic.getProratedBudget(2800.0, BudgetPeriod.Monthly, feb28), 0.01)
+        assertEquals(800.0, BudgetLogic.getDailyAllowance(2800.0, 2000.0, BudgetPeriod.Monthly, feb28), 0.01)
+
+        val feb1 = LocalDate.of(2026, 2, 1)
+        assertEquals(100.0, BudgetLogic.getDailyAllowance(2800.0, 0.0, BudgetPeriod.Monthly, feb1), 0.01)
+
+        assertEquals(366, BudgetLogic.periodLengthDays(BudgetPeriod.Yearly, LocalDate.of(2028, 6, 1)))
+        assertEquals(365, BudgetLogic.periodLengthDays(BudgetPeriod.Yearly, LocalDate.of(2026, 6, 1)))
+    }
+
+    @Test
+    fun advisorDailyAllowanceMatchesBudgetScreen() {
+        val now = LocalDate.of(2026, 11, 10) // 30-day month, day 10 -> 21 days left incl. today
+        val state = AppState(
+            monthlyBudget = 3000.0,
+            budgetPeriod = BudgetPeriod.Monthly,
+            expenses = listOf(
+                BudgetLogic.createExpense("Lunch", 900.0, ExpenseCategory.Food, NeedWant.Need, "2026-11-05")
+            )
+        )
+        val expected = BudgetLogic.getDailyAllowance(3000.0, 900.0, BudgetPeriod.Monthly, now)
+        assertEquals(100.0, expected, 0.01)
+        val summary = AdvisorLogic.buildBudgetContextSummary(state, now)
+        assertTrue(summary, summary.contains("~${BudgetLogic.formatPeso(expected)}/day left"))
+    }
+
+    @Test
+    fun importDerivesLevelFromXpInsteadOfTrustingFile() {
+        val tampered = "BUDGET=3000\nTOTAL_XP=50\nLEVEL=9\n"
+        assertEquals(1, SaveFileCodec.parse(tampered).level)
+
+        val consistent = "TOTAL_XP=300\nLEVEL=1\n"
+        assertEquals(3, SaveFileCodec.parse(consistent).level)
     }
 }

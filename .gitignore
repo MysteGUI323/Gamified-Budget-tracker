@@ -1,0 +1,29 @@
+# Gradle
+.gradle/
+build/
+**/build/
+.kotlin/
+
+# Android Studio / IntelliJ
+.idea/
+*.iml
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Machine-specific
+local.properties
+
+# Signing keys
+*.jks
+*.keystore
+
+# Firebase config (download from the Firebase console)
+google-services.json
+
+# Secrets
+.env
+
+# OS
+.DS_Store
+Thumbs.db

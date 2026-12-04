@@ -51,7 +51,7 @@ object AdvisorLogic {
         val periodExpenses = BudgetLogic.getPeriodExpenses(state.expenses, state.budgetPeriod, now)
         val spent = periodExpenses.sumOf { it.amount }
         val remaining = proratedBudget - spent
-        val dailyAllowance = BudgetLogic.getDailyAllowance(proratedBudget, spent, state.budgetPeriod, now)
+        val dailyAllowance = BudgetLogic.getDailyAllowance(state.monthlyBudget, spent, state.budgetPeriod, now)
 
         val categoryTotals = ExpenseCategory.entries
             .map { cat ->
