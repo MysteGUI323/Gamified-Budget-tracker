@@ -14,9 +14,10 @@ captures/
 # Machine-specific
 local.properties
 
-# Signing keys
+# Signing keys and their passwords
 *.jks
 *.keystore
+keystore.properties
 
 # Firebase config (download from the Firebase console)
 google-services.json
