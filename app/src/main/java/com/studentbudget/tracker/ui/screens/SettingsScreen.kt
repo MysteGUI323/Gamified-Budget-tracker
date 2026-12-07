@@ -40,6 +40,7 @@ import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -54,8 +55,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.studentbudget.tracker.BuildConfig
+import com.studentbudget.tracker.data.gotyme.GoTymeListenerService
+import com.studentbudget.tracker.data.gotyme.GoTymeNotifier
 import com.studentbudget.tracker.data.reminder.DailyReminder
+import com.studentbudget.tracker.domain.GoTymeSyncRecord
+import com.studentbudget.tracker.domain.TransferDirection
 import com.studentbudget.tracker.model.AppState
 import com.studentbudget.tracker.model.ThemeName
 import com.studentbudget.tracker.ui.components.BudgetConfirmDialog
@@ -81,6 +88,12 @@ fun SettingsScreen(
     reminderHour: Int,
     reminderMinute: Int,
     onSetReminder: (Boolean, Int, Int) -> Unit,
+    goTymeSyncEnabled: Boolean,
+    goTymeLog: List<GoTymeSyncRecord>,
+    goTymeIssue: String,
+    onSetGoTymeSync: (Boolean) -> Unit,
+    onUndoGoTyme: (String) -> Unit,
+    onDismissGoTymeIssue: () -> Unit,
     onBack: () -> Unit,
     onApplyTheme: (ThemeName) -> Unit,
     onSerializeSaveFile: () -> String,
@@ -161,6 +174,29 @@ fun SettingsScreen(
     }
 
     var timeDialogOpen by remember { mutableStateOf(false) }
+
+    // Re-check notification access whenever the user comes back from system settings.
+    var accessCheck by remember { mutableIntStateOf(0) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { accessCheck++ }
+    val hasListenerAccess = remember(accessCheck) { GoTymeListenerService.hasAccess(context) }
+
+    // Lets the "Synced from GoTyme · Undo" notification show; sync works without it.
+    val syncNotificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { }
+
+    fun enableGoTymeSync() {
+        onSetGoTymeSync(true)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            syncNotificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        if (!GoTymeListenerService.hasAccess(context)) {
+            GoTymeListenerService.openAccessSettings(context)
+        }
+    }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -277,6 +313,138 @@ fun SettingsScreen(
                         style = MaterialTheme.typography.labelLarge,
                         color = colors.accent
                     )
+                }
+            }
+        }
+
+        SectionHeader(title = "GoTyme sync")
+        ThemedCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "🏦 Sync GoalSave transfers",
+                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = colors.textPrimary
+                    )
+                    Text(
+                        text = "Money you move in or out of GoalSave is added to your savings automatically, with XP.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textSecondary
+                    )
+                }
+                Spacer(modifier = Modifier.width(10.dp))
+                Switch(
+                    checked = goTymeSyncEnabled,
+                    onCheckedChange = { on -> if (on) enableGoTymeSync() else onSetGoTymeSync(false) },
+                    colors = SwitchDefaults.colors(
+                        checkedTrackColor = colors.accent,
+                        checkedThumbColor = onColorFor(colors.accent),
+                        uncheckedTrackColor = colors.cardAlt,
+                        uncheckedBorderColor = colors.border
+                    ),
+                    modifier = Modifier.testTag("settings_gotyme_switch")
+                )
+            }
+
+            if (goTymeSyncEnabled) {
+                Spacer(modifier = Modifier.height(12.dp))
+                if (hasListenerAccess) {
+                    Text(
+                        text = "✓ Listening for GoTyme notifications",
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = colors.success
+                    )
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(colors.warning.copy(alpha = 0.15f))
+                            .clickable { GoTymeListenerService.openAccessSettings(context) }
+                            .padding(horizontal = 14.dp, vertical = 12.dp)
+                            .testTag("settings_gotyme_grant_access"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "⚠ Notification access is off, so nothing can sync yet.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textPrimary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text("Turn on", style = MaterialTheme.typography.labelLarge, color = colors.accent)
+                    }
+                }
+            }
+
+            if (goTymeIssue.isNotBlank()) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(colors.danger.copy(alpha = 0.12f))
+                        .padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = goTymeIssue,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textPrimary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = onDismissGoTymeIssue) {
+                        Text("OK", color = colors.accent)
+                    }
+                }
+            }
+
+            val recent = goTymeLog.takeLast(5).reversed()
+            if (recent.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = "Recent",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.textSecondary
+                )
+                recent.forEach { record ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = GoTymeNotifier.describe(record),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = when {
+                                    record.undone -> colors.textSecondary
+                                    record.direction == TransferDirection.INTO_SAVINGS -> colors.success
+                                    else -> colors.danger
+                                }
+                            )
+                            Text(
+                                text = record.timestampText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.textSecondary
+                            )
+                        }
+                        if (record.undone) {
+                            Text(
+                                text = "Undone",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.textSecondary,
+                                modifier = Modifier.padding(end = 12.dp)
+                            )
+                        } else {
+                            TextButton(
+                                onClick = { onUndoGoTyme(record.id) },
+                                modifier = Modifier.testTag("gotyme_undo_${record.id.hashCode()}")
+                            ) {
+                                Text("Undo", color = colors.accent)
+                            }
+                        }
+                    }
                 }
             }
         }

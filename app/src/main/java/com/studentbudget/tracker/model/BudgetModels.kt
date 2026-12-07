@@ -1,6 +1,7 @@
 package com.studentbudget.tracker.model
 
 import androidx.compose.ui.graphics.Color
+import com.studentbudget.tracker.domain.GoTymeSyncRecord
 import kotlinx.serialization.Serializable
 
 enum class ExpenseCategory(
@@ -129,7 +130,11 @@ data class AppState(
     val noSpendDays: Set<String> = emptySet(),
     val reminderEnabled: Boolean = false,
     val reminderHour: Int = 20,
-    val reminderMinute: Int = 0
+    val reminderMinute: Int = 0,
+    val goTymeSyncEnabled: Boolean = false,
+    val goTymeLog: List<GoTymeSyncRecord> = emptyList(),
+    /** Last problem the GoTyme sync ran into, shown in Settings. Empty when there's none. */
+    val goTymeIssue: String = ""
 )
 
 data class DailySpendingPoint(

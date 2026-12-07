@@ -11,6 +11,7 @@ import com.studentbudget.tracker.data.local.BudgetPreferences
 import com.studentbudget.tracker.data.local.ExpenseEntity
 import com.studentbudget.tracker.data.repository.BudgetRepository
 import com.studentbudget.tracker.domain.AdvisorLogic
+import com.studentbudget.tracker.data.gotyme.GoTymeNotifier
 import com.studentbudget.tracker.data.reminder.DailyReminder
 import com.studentbudget.tracker.domain.BudgetLogic
 import com.studentbudget.tracker.domain.Gamification
@@ -133,6 +134,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    // GoTyme sync
+    fun setGoTymeSync(enabled: Boolean) {
+        viewModelScope.launch { repository.setGoTymeSync(enabled) }
+    }
+
+    fun undoGoTymeTransfer(id: String) {
+        viewModelScope.launch {
+            if (repository.undoGoTymeTransfer(id)) {
+                GoTymeNotifier.cancel(getApplication<Application>(), id)
+            }
+        }
+    }
+
+    fun dismissGoTymeIssue() {
+        viewModelScope.launch { repository.setGoTymeIssue("") }
+    }
+
     // Daily reminder
     fun setReminder(enabled: Boolean, hour: Int, minute: Int) {
         viewModelScope.launch {
@@ -159,7 +177,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     init {
         // React to every data change: unlock achievements and refresh the home-screen widget.
         viewModelScope.launch {
+            var lastLevel: Int? = null
             repository.appStateFlow.collect { state ->
+                // Celebrate level-ups from any source (manual deposits, achievements, GoTyme sync).
+                val previous = lastLevel
+                if (previous != null && state.level > previous) {
+                    triggerLevelFlash()
+                    _levelUpCelebration.value = state.level
+                }
+                lastLevel = state.level
                 checkAchievements(state)
                 BudgetWidget.refresh(getApplication<Application>())
             }

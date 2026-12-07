@@ -1,5 +1,8 @@
 package com.studentbudget.tracker.ui
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -78,6 +81,9 @@ import com.studentbudget.tracker.ui.screens.SavingsScreen
 import com.studentbudget.tracker.ui.screens.SettingsScreen
 import com.studentbudget.tracker.ui.theme.BudgetTheme
 import com.studentbudget.tracker.ui.theme.StudentBudgetTheme
+
+private const val TAB_FADE_IN_MS = 150
+private const val TAB_FADE_OUT_MS = 90
 
 private data class NavDestinationItem(
     val route: AppRoute,
@@ -340,6 +346,11 @@ fun StudentBudgetApp(
                     NavHost(
                         navController = navController,
                         startDestination = AppRoute.Home,
+                        // Quick cross-fade between tabs (the default is a slow 700 ms fade).
+                        enterTransition = { fadeIn(animationSpec = tween(TAB_FADE_IN_MS)) },
+                        exitTransition = { fadeOut(animationSpec = tween(TAB_FADE_OUT_MS)) },
+                        popEnterTransition = { fadeIn(animationSpec = tween(TAB_FADE_IN_MS)) },
+                        popExitTransition = { fadeOut(animationSpec = tween(TAB_FADE_OUT_MS)) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .widthIn(max = 1100.dp)
@@ -409,6 +420,12 @@ fun StudentBudgetApp(
                                 reminderHour = appState.reminderHour,
                                 reminderMinute = appState.reminderMinute,
                                 onSetReminder = viewModel::setReminder,
+                                goTymeSyncEnabled = appState.goTymeSyncEnabled,
+                                goTymeLog = appState.goTymeLog,
+                                goTymeIssue = appState.goTymeIssue,
+                                onSetGoTymeSync = viewModel::setGoTymeSync,
+                                onUndoGoTyme = viewModel::undoGoTymeTransfer,
+                                onDismissGoTymeIssue = viewModel::dismissGoTymeIssue,
                                 onBack = { navController.popBackStack() },
                                 onApplyTheme = viewModel::applyTheme,
                                 onSerializeSaveFile = viewModel::serializeSaveFile,

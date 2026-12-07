@@ -13,5 +13,8 @@
     <string name="reminder_channel_name">Daily reminder</string>
     <string name="reminder_channel_description">A daily nudge to log your spending</string>
     <string name="widget_name">Safe to spend</string>
+    <string name="gotyme_listener_label">GoTyme savings sync</string>
+    <string name="gotyme_channel_name">GoTyme sync</string>
+    <string name="gotyme_channel_description">Confirms transfers synced from GoTyme GoalSave, with an Undo button</string>
     <string name="widget_description">Today\'s safe-to-spend amount, your level and streak</string>
 </resources>

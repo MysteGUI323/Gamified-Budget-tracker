@@ -3,6 +3,11 @@ package com.studentbudget.tracker
 import com.studentbudget.tracker.domain.AdvisorLogic
 import com.studentbudget.tracker.domain.BudgetLogic
 import com.studentbudget.tracker.domain.Gamification
+import com.studentbudget.tracker.domain.GoTymeParseResult
+import com.studentbudget.tracker.domain.GoTymeParser
+import com.studentbudget.tracker.domain.GoTymeSync
+import com.studentbudget.tracker.domain.GoTymeTransfer
+import com.studentbudget.tracker.domain.TransferDirection
 import com.studentbudget.tracker.domain.ReminderLogic
 import com.studentbudget.tracker.domain.MarkdownBlock
 import com.studentbudget.tracker.domain.InlineToken
@@ -361,5 +366,74 @@ class BudgetLogicTest {
         // Zero Hero unlocks at 3 no-spend days
         val zero = AppState(noSpendDays = setOf("2026-12-01", "2026-12-02", "2026-12-03"))
         assertTrue(Gamification.newlyEarned(zero, emptySet(), today).any { it.id == "no_spend_3" })
+    }
+
+    @Test
+    fun goTymeParserReadsGoalSaveNotifications() {
+        val deposit = GoTymeParser.parse(
+            "GoalSave: Funds deposited",
+            "You've transferred P3.59 from your Deposit account...5983 to GoalSave Ram. 07 Dec 12:14."
+        )
+        assertTrue(deposit is GoTymeParseResult.Transfer)
+        val d = (deposit as GoTymeParseResult.Transfer).transfer
+        assertEquals(TransferDirection.INTO_SAVINGS, d.direction)
+        assertEquals(3.59, d.amount, 0.001)
+        assertEquals("Ram", d.goalName)
+        assertEquals("07 Dec 12:14", d.timestampText)
+
+        val withdraw = GoTymeParser.parse(
+            "GoalSave: Funds transferred",
+            "You've transferred P3.59 from GoalSave Ram to your Deposit account...5983. 07 Dec 12:15."
+        ) as GoTymeParseResult.Transfer
+        assertEquals(TransferDirection.OUT_OF_SAVINGS, withdraw.transfer.direction)
+        assertEquals("07 Dec 12:15", withdraw.transfer.timestampText)
+
+        // Thousands separators and multi-word goal names
+        val big = GoTymeParser.parse(
+            "GoalSave: Funds deposited",
+            "You've transferred P1,250.00 from your Deposit account...5983 to GoalSave New Phone. 08 Dec 09:05."
+        ) as GoTymeParseResult.Transfer
+        assertEquals(1250.0, big.transfer.amount, 0.001)
+        assertEquals("New Phone", big.transfer.goalName)
+
+        // Other notifications are ignored; GoalSave ones in an unknown format are flagged
+        assertEquals(GoTymeParseResult.NotGoalSave, GoTymeParser.parse("Card payment", "You paid P100.00"))
+        assertEquals(GoTymeParseResult.Unreadable, GoTymeParser.parse("GoalSave: Interest earned", "You earned interest!"))
+
+        // The account number never ends up in the stored key
+        assertFalse(d.key.contains("5983"))
+    }
+
+    @Test
+    fun goTymeSyncAppliesOnceAndUndoesExactly() {
+        val transfer = GoTymeTransfer(TransferDirection.INTO_SAVINGS, 500.0, "Ram", "07 Dec 12:14")
+        val start = GoTymeSync.Totals(savings = 100.0, totalXP = 40, log = emptyList())
+
+        val (afterDeposit, record) = GoTymeSync.apply(start, transfer, nowMs = 1L)!!
+        assertEquals(600.0, afterDeposit.savings, 0.001)
+        assertEquals(90, afterDeposit.totalXP) // +50 XP for P500
+        assertEquals(50, record.xpDelta)
+
+        // Same notification again -> ignored
+        assertNull(GoTymeSync.apply(afterDeposit, transfer, nowMs = 2L))
+
+        // Undo restores the exact starting point, and only once
+        val undone = GoTymeSync.undo(afterDeposit, record.id)!!
+        assertEquals(100.0, undone.savings, 0.001)
+        assertEquals(40, undone.totalXP)
+        assertNull(GoTymeSync.undo(undone, record.id))
+        // An undone transfer still counts as seen, so a re-posted notification won't re-add it
+        assertNull(GoTymeSync.apply(undone, transfer, nowMs = 3L))
+
+        // Withdrawals: capped at what the app knows you have, XP can't go negative
+        val out = GoTymeTransfer(TransferDirection.OUT_OF_SAVINGS, 300.0, "Ram", "07 Dec 12:20")
+        val (afterOut, outRecord) = GoTymeSync.apply(GoTymeSync.Totals(200.0, 50, emptyList()), out, 4L)!!
+        assertEquals(0.0, afterOut.savings, 0.001)
+        assertEquals(200.0, outRecord.amount, 0.001)
+        assertEquals(0, afterOut.totalXP)
+        assertEquals(-50, outRecord.xpDelta)
+        val outUndone = GoTymeSync.undo(afterOut, outRecord.id)!!
+        assertEquals(200.0, outUndone.savings, 0.001)
+        assertEquals(50, outUndone.totalXP)
     }
 }

@@ -7,6 +7,9 @@ import com.studentbudget.tracker.data.local.ExpenseEntity
 import com.studentbudget.tracker.data.local.SavingsGoalEntity
 import com.studentbudget.tracker.domain.Achievement
 import com.studentbudget.tracker.domain.BudgetLogic
+import com.studentbudget.tracker.domain.GoTymeSync
+import com.studentbudget.tracker.domain.GoTymeSyncRecord
+import com.studentbudget.tracker.domain.GoTymeTransfer
 import com.studentbudget.tracker.model.AppState
 import com.studentbudget.tracker.model.BudgetPeriod
 import com.studentbudget.tracker.model.ChatMessage
@@ -18,6 +21,7 @@ import com.studentbudget.tracker.model.ThemeName
 import com.studentbudget.tracker.model.TrackingMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
 import java.util.UUID
@@ -49,7 +53,10 @@ class BudgetRepository(
             noSpendDays = snapshot.noSpendDays,
             reminderEnabled = snapshot.reminderEnabled,
             reminderHour = snapshot.reminderHour,
-            reminderMinute = snapshot.reminderMinute
+            reminderMinute = snapshot.reminderMinute,
+            goTymeSyncEnabled = snapshot.goTymeSyncEnabled,
+            goTymeLog = snapshot.goTymeLog,
+            goTymeIssue = snapshot.goTymeIssue
         )
     }
 
@@ -234,6 +241,81 @@ class BudgetRepository(
     suspend fun isDayLogged(date: String, noSpendDays: Set<String>): Boolean =
         date in noSpendDays || hasExpenseOn(date)
 
+    // GoTyme sync
+
+    data class GoTymeSyncSettings(val enabled: Boolean, val enabledAtMs: Long)
+
+    suspend fun goTymeSyncSettings(): GoTymeSyncSettings {
+        val snapshot = prefs.prefsFlow.first()
+        return GoTymeSyncSettings(snapshot.goTymeSyncEnabled, snapshot.goTymeEnabledAtMs)
+    }
+
+    suspend fun setGoTymeSync(enabled: Boolean) {
+        prefs.update { cur ->
+            cur.copy(
+                goTymeSyncEnabled = enabled,
+                // Start the clock when sync is switched on, so older notifications are skipped.
+                goTymeEnabledAtMs = if (enabled && !cur.goTymeSyncEnabled) System.currentTimeMillis() else cur.goTymeEnabledAtMs,
+                goTymeIssue = if (enabled) "" else cur.goTymeIssue
+            )
+        }
+    }
+
+    /**
+     * Adds a GoTyme transfer to savings (with XP) in one atomic edit.
+     * Returns the record, or null if this transfer was already synced.
+     */
+    suspend fun applyGoTymeTransfer(transfer: GoTymeTransfer): GoTymeSyncRecord? {
+        var applied: GoTymeSyncRecord? = null
+        prefs.update { cur ->
+            val result = GoTymeSync.apply(
+                GoTymeSync.Totals(cur.currentSavings, cur.totalXP, cur.goTymeLog),
+                transfer,
+                System.currentTimeMillis()
+            )
+            if (result == null) {
+                cur
+            } else {
+                val (totals, record) = result
+                applied = record
+                cur.copy(
+                    currentSavings = totals.savings,
+                    totalXP = totals.totalXP,
+                    level = BudgetLogic.computeLevelFromXP(totals.totalXP),
+                    goTymeLog = totals.log
+                )
+            }
+        }
+        return applied
+    }
+
+    /** Reverses a synced GoTyme transfer. Returns false if it was already undone. */
+    suspend fun undoGoTymeTransfer(id: String): Boolean {
+        var undone = false
+        prefs.update { cur ->
+            val totals = GoTymeSync.undo(
+                GoTymeSync.Totals(cur.currentSavings, cur.totalXP, cur.goTymeLog),
+                id
+            )
+            if (totals == null) {
+                cur
+            } else {
+                undone = true
+                cur.copy(
+                    currentSavings = totals.savings,
+                    totalXP = totals.totalXP,
+                    level = BudgetLogic.computeLevelFromXP(totals.totalXP),
+                    goTymeLog = totals.log
+                )
+            }
+        }
+        return undone
+    }
+
+    suspend fun setGoTymeIssue(issue: String) {
+        prefs.update { it.copy(goTymeIssue = issue) }
+    }
+
     suspend fun setTheme(theme: ThemeName) {
         prefs.update { it.copy(theme = theme) }
     }
@@ -307,7 +389,9 @@ class BudgetRepository(
                 level = 1,
                 theme = cur.theme,
                 unlockedAchievements = emptySet(),
-                noSpendDays = emptySet()
+                noSpendDays = emptySet(),
+                goTymeLog = emptyList(),
+                goTymeIssue = ""
             )
         }
     }
